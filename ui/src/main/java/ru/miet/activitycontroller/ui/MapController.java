@@ -1,5 +1,6 @@
 package ru.miet.activitycontroller.ui;
 
+// Импорты
 import javafx.stage.Modality;
 import javafx.stage.Stage;
 import javafx.scene.web.WebEngine;
@@ -9,6 +10,7 @@ import ru.miet.activitycontroller.core.Database;
 import ru.miet.activitycontroller.core.ServerStatus;
 import ru.miet.activitycontroller.core.Service;
 import ru.miet.activitycontroller.core.Database.ServerResult;
+
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -22,61 +24,50 @@ import javafx.geometry.Insets;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
-import javafx.scene.control.ToggleButton;
 import javafx.scene.control.Button;
 import javafx.scene.layout.VBox;
-import javafx.scene.shape.Circle;
 import javafx.scene.layout.HBox;
-import javafx.scene.layout.Region;
 import javafx.animation.PauseTransition;
 import javafx.util.Duration;
-
 import java.sql.SQLException;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 public class MapController
 {
-    @FXML
-    private WebView mapWebView;
+    // FXML поля
+    @FXML private WebView mapWebView;
+    @FXML private VBox sidePanel;
+    @FXML private VBox serversContainer;
+    @FXML private Label mainLabel;
+    @FXML private Button addServiceButton;
+    @FXML private Button showAllServersButton;
+    @FXML private Button openSettingsButton;
 
+    // Да
     private WebEngine webEngine;
-
-    @FXML
-    private VBox sidePanel;
-
-    @FXML
-    private VBox serversContainer;
-
-    @FXML
-    private Label mainLabel;
-
-    @FXML
-    private Button addServiceButton;
-
-    @FXML
-    private Button showAllServersButton;
-
-    @FXML 
-    private Button openSettingsButton;
-
-    private boolean returnToListAfterMapClick = false;
-
     private Database database;
 
+    // Контроллеры
     private AddServiceController activeDialogController;
     private ServerDetailsController openDetailsController;
     private AllServersController allServersController;
 
+    // Коллекции для хранения серверов и строк
     private final ObservableList<ServerResult> masterServers = FXCollections.observableArrayList();
-
     private final Map<Integer, ServerRowView> serverRowsById = new HashMap<>();
     private final Map<Integer, ServerResult> serversById = new HashMap<>();
 
+    // Поля для фоновых процессов
+    private ScheduledExecutorService monitoringScheduler;
     private PauseTransition resizeDebounce;
 
+    // Флаги
+    private boolean returnToListAfterMapClick = false;
+
+
+    //  ГЕТТЕРЫ / СЕТТЕРЫ / ДОСТУП К ДАННЫМ
     public WebEngine getWebEngine()
     {
         return this.webEngine;
@@ -92,11 +83,29 @@ public class MapController
         return masterServers;
     }
 
-    private ScheduledExecutorService monitoringScheduler;
+    public void setAllServersController(AllServersController controller)
+    {
+        this.allServersController = controller;
+    }
 
+
+    /* == МЕТОДЫ ==
+    1. Инициализация
+    2. Загрузка данных из БД
+    3. Навигация между страницами
+    4. Добавление сервиса
+    5. Добавление / Обновление маркеров
+    6. Боковая панель и модалка информации
+    7. Мониторинг
+    8. Обновление интерфейса
+    9. Настройки
+    */
+
+    // 1. ИНИЦИАЛИЗАЦИЯ
     @FXML
     public void initialize()
     {
+        // Подключаемся к базе данных
         try
         {
             database = new Database();
@@ -115,8 +124,8 @@ public class MapController
             return;
         }
 
+        // Привязка к WebView и загрузка html
         webEngine = mapWebView.getEngine();
-
         java.net.URL htmlUrl = getClass().getResource("/ru/miet/activitycontroller/map/worldmap.html");
         if (htmlUrl != null)
         {
@@ -127,23 +136,23 @@ public class MapController
             System.err.println("Критическая ошибка: Не удалось найти worldmap.html в ресурсах!");
         }
 
+        // Регистрация в ThemeManager
         ThemeManager.registerMapController(this);
 
-        // Слушатель загрузки
+        // Слушатель загрузки (javaApp, тема, загрузка серверов, мониторинг)
         webEngine.getLoadWorker().stateProperty().addListener((observable, oldValue, newValue) -> {
             if (newValue == javafx.concurrent.Worker.State.SUCCEEDED)
             {
                 JSObject window = (JSObject) webEngine.executeScript("window");
                 window.setMember("javaApp", this);
-
                 webEngine.executeScript("window.deviceScreenScale = " + LayoutScale.getScreenScale() + ";");
                 updateMapTheme(ThemeManager.isDarkTheme());
                 loadServersFromDatabase();
-
                 startAutoMonitoring();
             }
         });
 
+        // Debounce для изменения размера карты
         resizeDebounce = new PauseTransition(Duration.millis(150));
         resizeDebounce.setOnFinished(e -> {
             if (webEngine.getLoadWorker().getState() == Worker.State.SUCCEEDED)
@@ -152,9 +161,11 @@ public class MapController
             }
         });
 
+        // Слушатели для ширины и высоты карты при отклике Debounce
         mapWebView.widthProperty().addListener((obs, oldW, newW) -> resizeDebounce.playFromStart());
         mapWebView.heightProperty().addListener((obs, oldH, newH) -> resizeDebounce.playFromStart());
 
+        // Масштабирование обьектов на экране
         if (mapWebView != null)
         {
             javafx.application.Platform.runLater(() -> {
@@ -172,24 +183,7 @@ public class MapController
         }
     }
 
-    public void setAllServersController(AllServersController controller)
-    {
-        this.allServersController = controller;
-    }
-
-    private void upsertServerInMasterList(ServerResult updated)
-    {
-        for (int i = 0; i < masterServers.size(); i++)
-        {
-            if (masterServers.get(i).id() == updated.id())
-            {
-                masterServers.set(i, updated);
-                return;
-            }
-        }
-        masterServers.add(updated);
-    }
-
+    // 2. ЗАГРУЗКА ДАННЫХ ИЗ БД И УПРАВЛЕНИЕ ХРАНЕНИЕМ
     private void loadServersFromDatabase()
     {
         if (database == null)
@@ -206,26 +200,7 @@ public class MapController
             List<Database.ServerResult> servers = database.getServers();
             masterServers.setAll(servers);
             System.out.println("Загружено серверов из БД: " + servers.size());
-
-            for (Database.ServerResult server : servers)
-            {
-                String jsCommand = String.format(java.util.Locale.US,
-                    "addServiceMarker(%d, %.6f, %.6f, '%s', '%s', '%s', '%s')",
-                    server.id(),
-                    server.latitude(),
-                    server.longitude(),
-                    escapeJs(server.name()),
-                    escapeJs(server.status().name()),
-                    escapeJs(server.address()),
-                    escapeJs(server.notes())
-                );
-
-                javafx.application.Platform.runLater(() -> {
-                    webEngine.executeScript(jsCommand);
-                    createServerRow(server);
-                    serversById.put(server.id(), server);
-                });
-            }
+            addMarkersToMap(servers);
         }
         catch (SQLException e)
         {
@@ -233,6 +208,20 @@ public class MapController
         }
     }
 
+    private void upsertServerInMasterList(ServerResult updated)
+    {
+        for (int i = 0; i < masterServers.size(); i++)
+        {
+            if (masterServers.get(i).id() == updated.id())
+            {
+                masterServers.set(i, updated);
+                return;
+            }
+        }
+        masterServers.add(updated);
+    }
+
+    // 3. НАВИГАЦИЯ МЕЖДУ СТРАНИЦАМИ
     @FXML
     private void onShowAllServersClick()
     {
@@ -263,6 +252,7 @@ public class MapController
         });
     }
 
+    // 4. ДОБАВЛЕНИЕ СЕРВИСА
     @FXML 
     public void onAddServiceButton()
     {
@@ -278,6 +268,7 @@ public class MapController
     {
         try
         {
+            // Загружаем модалку и ее контроллер
             FXMLLoader loader = new FXMLLoader(getClass().getResource("/ru/miet/activitycontroller/addservice_scene.fxml"));
             Parent root = loader.load();
 
@@ -295,7 +286,7 @@ public class MapController
             double dynamicHeight = LayoutScale.scaled(620.0);
 
             Scene dialogScene = new Scene(root, dynamicWidth, dynamicHeight);
-             ThemeManager.applyToScene(dialogScene);
+            ThemeManager.applyToScene(dialogScene);
             modalStage.setScene(dialogScene);
             modalStage.showAndWait();
         }
@@ -306,6 +297,7 @@ public class MapController
         }
     }
 
+    // Выбор точки на карте
     public void prepareForMapSelection(boolean fromList)
     {
         this.returnToListAfterMapClick = fromList;
@@ -323,18 +315,43 @@ public class MapController
 
     public void onCoordinatesSelected(double lat, double lng)
     {
-        javafx.application.Platform.runLater(() -> {
+        Platform.runLater(() -> {
             if (activeDialogController != null)
             {
                 activeDialogController.populateCoordinates(lat, lng);
             }
 
+            // Если до этого переходили на карту со второй страницы - возвращаемся обратно
             if (returnToListAfterMapClick)
             {
                 returnToListAfterMapClick = false;
                 showAllServersView();
             }
         });
+    }
+
+    // 5. ДОБАВЛЕНИЕ / ОБНОВЛЕНИЕ МАРКЕРОВ
+    private void addMarkersToMap(List<Database.ServerResult> servers)
+    {
+        for (Database.ServerResult server : servers)
+        {
+            String jsCommand = String.format(java.util.Locale.US,
+                "addServiceMarker(%d, %.6f, %.6f, '%s', '%s', '%s', '%s')",
+                server.id(),
+                server.latitude(),
+                server.longitude(),
+                UiUtilities.escapeJs(server.name()),
+                UiUtilities.escapeJs(server.status().name()),
+                UiUtilities.escapeJs(server.address()),
+                UiUtilities.escapeJs(server.notes())
+            );
+
+            javafx.application.Platform.runLater(() -> {
+                webEngine.executeScript(jsCommand);
+                createServerRow(server);
+                serversById.put(server.id(), server);
+            });
+        }
     }
 
     public void addNewMarkerDirectly(int id, float lat, float lng, String name, String status, String address, String notes)
@@ -346,10 +363,10 @@ public class MapController
             id,
             lat,
             lng,
-            escapeJs(name),
-            escapeJs(status),
-            escapeJs(address),
-            escapeJs(notes));
+            UiUtilities.escapeJs(name),
+            UiUtilities.escapeJs(status),
+            UiUtilities.escapeJs(address),
+            UiUtilities.escapeJs(notes));
 
             webEngine.executeScript(jsCommand);
         }
@@ -367,68 +384,6 @@ public class MapController
                 Viewer.showErrorAlert("Ошибка", "Критическая ошибка при добавлении сервиса, попробуйте снова");
             }
         });
-    }
-
-    private void createServerRow(ServerResult server)
-    {
-        HBox serverRow = new HBox(8);
-        serverRow.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
-        serverRow.getStyleClass().add("server-row");
-        serverRow.setMaxWidth(Double.MAX_VALUE);
-
-        int radius = (int) LayoutScale.scaled(6);
-        javafx.scene.shape.Circle statusIndicator = new javafx.scene.shape.Circle(radius);
-        updateCircleColor(statusIndicator, server.status());
-
-        Label nameLabel = new Label(server.name());
-        nameLabel.getStyleClass().add("server-row-name");
-        HBox.setHgrow(nameLabel, javafx.scene.layout.Priority.ALWAYS);
-        nameLabel.setMaxWidth(Double.MAX_VALUE);
-
-        Button detailsButton = new Button("Подробнее");
-        detailsButton.getStyleClass().addAll("btn-secondary", "btn-small");
-        detailsButton.setOnAction(e -> {
-            ServerResult currentServer = serversById.get(server.id());
-            if (currentServer == null) return;
-
-            openDetailsController = new ServerDetailsController();
-            openDetailsController.setDependencies(currentServer, database, this);
-            openDetailsController.show();
-            openDetailsController = null;
-        });
-
-        serverRow.getChildren().addAll(statusIndicator, nameLabel, detailsButton);
-        serversContainer.getChildren().add(serverRow);
-
-        ServerRowView view = new ServerRowView(serverRow, statusIndicator, nameLabel, detailsButton, server.status());
-        serverRowsById.put(server.id(), view);
-    }
-
-    private void updateCircleColor(Circle circle, ServerStatus status)
-    {
-        circle.getStyleClass().setAll("status-dot", switch (status)
-        {
-            case OK -> "status-ok";
-            case WARNING -> "status-warning";
-            case ERROR -> "status-error";
-            case CONTROL -> "status-control";
-            default -> "status-unknown";
-        });
-    }
-
-    public void openDiagnostic(int id)
-    {
-        ServerResult server = serversById.get(id);
-        if (server == null)
-        {
-            Viewer.showErrorAlert("Ошибка", "Не удается открыть информацию о сервисе");
-            return;
-        }
-        
-        openDetailsController = new ServerDetailsController();
-        openDetailsController.setDependencies(server, database, this);
-        openDetailsController.show();
-        openDetailsController = null;
     }
 
     public void onServerDeleted(int id)
@@ -456,6 +411,64 @@ public class MapController
         }
     }
 
+    // 6. БОКОВАЯ ПАНЕЛЬ И МОДАЛКА ИНФОРМАЦИИ
+    private void createServerRow(ServerResult server)
+    {
+        // Создаем контейнер
+        HBox serverRow = new HBox(8);
+        serverRow.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+        serverRow.getStyleClass().add("server-row");
+        serverRow.setMaxWidth(Double.MAX_VALUE);
+
+        // Создаем кружок
+        int radius = (int) LayoutScale.scaled(6);
+        javafx.scene.shape.Circle statusIndicator = new javafx.scene.shape.Circle(radius);
+        UiUtilities.updateCircleColor(statusIndicator, server.status());
+
+        // Создаем текст с названием
+        Label nameLabel = new Label(server.name());
+        nameLabel.getStyleClass().add("server-row-name");
+        HBox.setHgrow(nameLabel, javafx.scene.layout.Priority.ALWAYS);
+        nameLabel.setMaxWidth(Double.MAX_VALUE);
+
+        // Кнопка информации
+        Button detailsButton = new Button("Подробнее");
+        detailsButton.getStyleClass().addAll("btn-secondary", "btn-small");
+        detailsButton.setOnAction(e -> {
+            ServerResult currentServer = serversById.get(server.id());
+            if (currentServer == null) return;
+
+            // Открываем модалку информации
+            openDetailsController = new ServerDetailsController();
+            openDetailsController.setDependencies(currentServer, database, this);
+            openDetailsController.show();
+            openDetailsController = null;
+        });
+
+        serverRow.getChildren().addAll(statusIndicator, nameLabel, detailsButton);
+        serversContainer.getChildren().add(serverRow);
+
+        // Создаем обьект строки и сохраняем в списке
+        ServerRowView view = new ServerRowView(serverRow, statusIndicator, nameLabel, detailsButton, server.status());
+        serverRowsById.put(server.id(), view);
+    }
+
+    public void openDiagnostic(int id)
+    {
+        ServerResult server = serversById.get(id);
+        if (server == null)
+        {
+            Viewer.showErrorAlert("Ошибка", "Не удается открыть информацию о сервисе");
+            return;
+        }
+        
+        openDetailsController = new ServerDetailsController();
+        openDetailsController.setDependencies(server, database, this);
+        openDetailsController.show();
+        openDetailsController = null;
+    }
+
+    // 7. МОНИТОРИНГ
     public void startAutoMonitoring()
     {
         if (database == null)
@@ -464,6 +477,7 @@ public class MapController
             return;
         }
 
+        // Запускаем фоновый процесс, если он не запущен
         if (monitoringScheduler != null && !monitoringScheduler.isShutdown())
         {
             monitoringScheduler.shutdown();
@@ -475,6 +489,7 @@ public class MapController
             return thread;
         });
 
+        // Обновляем базу данных каждые 5 секунд
         monitoringScheduler.scheduleWithFixedDelay(() -> {
             try
             {
@@ -488,109 +503,6 @@ public class MapController
         }, 0, 5, TimeUnit.SECONDS);
     }
 
-    public void applyStatusToUi(int id, ServerStatus status)
-    {
-        if (webEngine.getLoadWorker().getState() == javafx.concurrent.Worker.State.SUCCEEDED)
-        {
-            webEngine.executeScript(String.format(
-                "if (typeof updateServiceMarkerStatus === 'function') { updateServiceMarkerStatus(%d, '%s'); }", 
-                id, status.name()
-            ));
-        }
-
-        ServerRowView rowView = serverRowsById.get(id);
-        if (rowView != null && rowView.currentStatus != status)
-        {
-            updateCircleColor(rowView.statusIndicator, status);
-            rowView.currentStatus = status;
-        }
-
-        ServerResult current = serversById.get(id);
-        if (current != null && current.status() != status)
-        {
-            ServerResult updatedServer = new ServerResult(current.id(), current.name(), current.latitude(), current.longitude(), status, current.address(), current.notes());
-            serversById.put(id, updatedServer);
-            upsertServerInMasterList(updatedServer);
-        }
-    }
-
-    public void updateStatusInUiWithRunLater(int id, ServerStatus status)
-    {
-        Platform.runLater(() -> applyStatusToUi(id, status));
-    }
-
-    private void refreshAllUiComponents()
-    {
-        if (database == null) return;
-
-        try
-        {
-            List<ServerResult> updatedServers = database.getServers();
-            Map<Integer, ServerResult> freshById = new HashMap();
-            for (ServerResult s : updatedServers) freshById.put(s.id(), s);
-
-            serverRowsById.entrySet().removeIf(entry -> {
-                int id = entry.getKey();
-                if (!freshById.containsKey(id))
-                {
-                    // Удаляем визуал
-                    serversContainer.getChildren().remove(entry.getValue().container);
-                    if (webEngine.getLoadWorker().getState() == Worker.State.SUCCEEDED)
-                    {
-                        webEngine.executeScript(String.format("if(markersMap[%d]) { markerClusterGroup.removeLayer(markersMap[%d]); delete markersMap[%d]; }", id, id, id));
-                    }
-                    return true;
-                }
-                return false;
-            });
-
-            for (ServerResult fresh : updatedServers)
-            {
-                ServerRowView rowView = serverRowsById.get(fresh.id());
-
-                if (rowView == null)
-                {
-                    // Если в бд появляется новый сервер извне - добавляем на карту
-                    createServerRow(fresh);
-                    if (webEngine.getLoadWorker().getState() == Worker.State.SUCCEEDED)
-                    {
-                        String js = String.format(java.util.Locale.US, "addServiceMarker(%d, %.6f, %.6f, '%s', '%s', '%s', '%s')",
-                            fresh.id(), fresh.latitude(), fresh.longitude(), escapeJs(fresh.name()), fresh.status().name(), escapeJs(fresh.address()), escapeJs(fresh.notes()));
-                        webEngine.executeScript(js);
-                    }
-                }
-                else if (rowView.currentStatus != fresh.status())
-                {
-                    applyStatusToUi(fresh.id(), fresh.status());
-                }
-            }
-
-            serversById.clear();
-            serversById.putAll(freshById);
-
-            if (openDetailsController != null)
-            {
-                ServerResult currentForModal = freshById.get(openDetailsController.getServerId());
-                if (currentForModal != null)
-                {
-                    openDetailsController.update(currentForModal);
-                }
-                else
-                {
-                    openDetailsController.close();
-                }
-            }
-
-            masterServers.setAll(updatedServers);
-
-            System.out.println("Информация о серверах обновлена!");
-        }
-        catch(Exception e)
-        {
-            System.out.println("Ошибка обновления интерфейса");
-        }
-    }
-    
     public void shutdownMonitoring()
     {
         if (resizeDebounce != null)
@@ -629,10 +541,131 @@ public class MapController
         }
     }
 
+    // 8. ОБНОВЛЕНИЕ ИНТЕРФЕЙСА
+    public void applyStatusToUi(int id, ServerStatus status)
+    {
+        // Обновление маркера
+        if (webEngine.getLoadWorker().getState() == javafx.concurrent.Worker.State.SUCCEEDED)
+        {
+            webEngine.executeScript(String.format(
+                "if (typeof updateServiceMarkerStatus === 'function') { updateServiceMarkerStatus(%d, '%s'); }", 
+                id, status.name()
+            ));
+        }
+
+        // Обновляем строку
+        ServerRowView rowView = serverRowsById.get(id);
+        if (rowView != null && rowView.currentStatus != status)
+        {
+            UiUtilities.updateCircleColor(rowView.statusIndicator, status);
+            rowView.currentStatus = status;
+        }
+
+        // Обновляем статус и сохраняем
+        ServerResult current = serversById.get(id);
+        if (current != null && current.status() != status)
+        {
+            ServerResult updatedServer = new ServerResult(current.id(), current.name(), current.latitude(), current.longitude(), status, current.address(), current.notes());
+            serversById.put(id, updatedServer);
+            upsertServerInMasterList(updatedServer);
+        }
+    }
+
+    public void updateStatusInUiWithRunLater(int id, ServerStatus status)
+    {
+        Platform.runLater(() -> applyStatusToUi(id, status));
+    }
+
+    private void refreshAllUiComponents()
+    {
+        if (database == null) return;
+
+        try
+        {
+            // Получаем новые статусы из БД
+            List<ServerResult> updatedServers = database.getServers();
+            Map<Integer, ServerResult> freshById = new HashMap<>();
+            for (ServerResult s : updatedServers) freshById.put(s.id(), s);
+
+            // Удаляем из интерфейса, если удалился из БД
+            serverRowsById.entrySet().removeIf(entry -> {
+                int id = entry.getKey();
+                if (!freshById.containsKey(id))
+                {
+                    serversContainer.getChildren().remove(entry.getValue().container);
+                    if (webEngine.getLoadWorker().getState() == Worker.State.SUCCEEDED)
+                    {
+                        webEngine.executeScript(String.format("if(markersMap[%d]) { markerClusterGroup.removeLayer(markersMap[%d]); delete markersMap[%d]; }", id, id, id));
+                    }
+                    return true;
+                }
+                return false;
+            });
+
+            for (ServerResult fresh : updatedServers)
+            {
+                ServerRowView rowView = serverRowsById.get(fresh.id());
+
+                // Если в бд появляется новый сервер извне - добавляем на карту
+                if (rowView == null)
+                {
+                    createServerRow(fresh);
+                    if (webEngine.getLoadWorker().getState() == Worker.State.SUCCEEDED)
+                    {
+                        String js = String.format(java.util.Locale.US, "addServiceMarker(%d, %.6f, %.6f, '%s', '%s', '%s', '%s')",
+                            fresh.id(), fresh.latitude(), fresh.longitude(), UiUtilities.escapeJs(fresh.name()), fresh.status().name(), UiUtilities.escapeJs(fresh.address()), UiUtilities.escapeJs(fresh.notes()));
+                        webEngine.executeScript(js);
+                    }
+                }
+                else if (rowView.currentStatus != fresh.status())
+                {
+                    // Иначе просто обновляем визуал
+                    applyStatusToUi(fresh.id(), fresh.status());
+                }
+            }
+
+            // Перезаписываем сервера
+            serversById.clear();
+            serversById.putAll(freshById);
+
+            // Обновляем интерфейс модалки информации, если она открыта
+            if (openDetailsController != null)
+            {
+                ServerResult currentForModal = freshById.get(openDetailsController.getServerId());
+                if (currentForModal != null)
+                {
+                    openDetailsController.update(currentForModal);
+                }
+                else
+                {
+                    openDetailsController.close();
+                }
+            }
+
+            masterServers.setAll(updatedServers);
+            // System.out.println("Информация о серверах обновлена!");
+        }
+        catch(Exception e)
+        {
+            System.out.println("Ошибка обновления интерфейса");
+        }
+    }
+    
+    // Смена темы
+    public void updateMapTheme(boolean isDark)
+    {
+        if (webEngine != null && webEngine.getLoadWorker().getState() == Worker.State.SUCCEEDED)
+        {
+            webEngine.executeScript("if (typeof setDarkTheme === 'function') { setDarkTheme(" + isDark + "); }");
+        }
+    }
+
+    // 9. НАСТРОЙКИ
     @FXML private void onOpenSettingsButton()
     {
         try
         {
+            // Открываем модалку
             FXMLLoader loader = new FXMLLoader(getClass().getResource("/ru/miet/activitycontroller/settings_scene.fxml"));
             Parent root = loader.load();
             SettingsController controller = loader.getController();
@@ -654,25 +687,5 @@ public class MapController
         {
             Viewer.showErrorAlert("Ошибка", "Не удалось открыть настройки:\n" + e.getMessage());
         }
-    }
-
-    public void updateMapTheme(boolean isDark)
-    {
-        if (webEngine != null && webEngine.getLoadWorker().getState() == Worker.State.SUCCEEDED)
-        {
-            webEngine.executeScript("if (typeof setDarkTheme === 'function') { setDarkTheme(" + isDark + "); }");
-        }
-    }
-
-    private static String escapeJs(String s)
-    {
-        if (s == null) return "";
-        return s.replace("\\", "\\\\")
-                .replace("'",  "\\'")
-                .replace("\"", "\\\"")
-                .replace("\n", "\\n")
-                .replace("\r", "\\r")
-                .replace("\u2028", "\\u2028")
-                .replace("\u2029", "\\u2029");
     }
 }

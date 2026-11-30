@@ -10,13 +10,16 @@ import ru.miet.activitycontroller.core.AppSettings;
 
 public class SettingsController
 {
+    // FXML поля
     @FXML private HBox switchThemeBox;
     @FXML private Label switchThemeLabel;
     @FXML private ToggleButton themeSwitch;
     @FXML private Button saveButton;
 
+    // Флаг темной темы
     private boolean initialDarkTheme;
 
+    // ИНИЦИАЛИЗАЦИЯ
     @FXML
     public void initialize()
     {
@@ -25,6 +28,7 @@ public class SettingsController
         updateSwitchVisuals(initialDarkTheme);
     }
 
+    // ОБРАБОТЧИКИ
     @FXML
     private void onThemeSwitchClick()
     {
@@ -33,6 +37,17 @@ public class SettingsController
         ThemeManager.setDarkTheme(isDark);
     }
 
+    @FXML
+    private void onSaveSettingsClick()
+    {
+        boolean selectedDark = themeSwitch.isSelected();
+        initialDarkTheme = selectedDark;
+        AppSettings.setDarkTheme(selectedDark);
+        ThemeManager.setDarkTheme(selectedDark);
+        closeWindow();
+    }
+
+    // ВСПОМОГАТЕЛЬНЫЕ МЕТОДЫ
     private void updateSwitchVisuals(boolean isDark)
     {
         if (isDark)
@@ -45,15 +60,6 @@ public class SettingsController
             themeSwitch.setText("ВЫКЛ");
             themeSwitch.getStyleClass().setAll("toggle-button", "theme-switch-off");
         }
-    }
-
-    @FXML
-    private void onSaveSettingsClick()
-    {
-        boolean selectedDark = themeSwitch.isSelected();
-        initialDarkTheme = selectedDark;
-        ThemeManager.saveDarkTheme(selectedDark);
-        closeWindow();
     }
 
     public void restoreIfCancelled()

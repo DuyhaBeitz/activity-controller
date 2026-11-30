@@ -7,17 +7,18 @@ import ru.miet.activitycontroller.core.AppSettings;
 
 public class ThemeManager
 {
-
+    // Необходимые поля
     private static final String CSS_PATH = "/ru/miet/activitycontroller/styles/styles.css";
     private static boolean isDarkTheme = AppSettings.isDarkTheme();
     private static MapController mapController;
 
-
+    // Регает главный контроллер
     public static void registerMapController(MapController controller)
     {
         mapController = controller;
     }
 
+    // Устанавливает стили на каждую сцену при открытии
     public static void applyToScene(Scene scene)
     {
         String cssUrl = ThemeManager.class.getResource(CSS_PATH).toExternalForm();
@@ -28,6 +29,8 @@ public class ThemeManager
         applyRootStyle(scene.getRoot());
     }
 
+    // Устанавливает стили в корневой узел (чтобы em правильно рассчитали размеры)
+    // и ставит светлую или темную тему
     public static void applyRootStyle(Parent root)
     {
         if (root == null) return;
@@ -42,6 +45,7 @@ public class ThemeManager
         }
     }
 
+    // Применяет темную тему
     public static void setDarkTheme(boolean dark)
     {
         isDarkTheme = dark;
@@ -57,12 +61,7 @@ public class ThemeManager
         }
     }
 
-    public static void saveDarkTheme(boolean dark)
-    {
-        setDarkTheme(dark);
-        AppSettings.setDarkTheme(dark);
-    }
-
+    // Геттер темы
     public static boolean isDarkTheme()
     {
         return isDarkTheme;

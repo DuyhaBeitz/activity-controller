@@ -1,10 +1,7 @@
 package ru.miet.activitycontroller.ui;
 
-import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
-import javafx.geometry.Insets;
-import javafx.geometry.Pos;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
@@ -24,6 +21,7 @@ import javafx.concurrent.Task;
 
 public class ServerDetailsController
 {
+    // FXML поля
     @FXML private VBox rootLayout;
     @FXML private Label titleLabel;
     @FXML private Label statusLabel;
@@ -37,10 +35,17 @@ public class ServerDetailsController
     @FXML private Button deleteButton;
     @FXML private Button closeButton;
 
+    // Остальные поля
     private ServerResult server;
     private Database database;
     private MapController mapController;
     private Stage stage;
+
+    // ЗАВИСИМОСТИ И ИНИЦИАЛИЗАЦИЯ
+    public int getServerId()
+    {
+        return server.id();
+    }
 
     public void setDependencies(ServerResult server, Database database, MapController mapController)
     {
@@ -49,33 +54,33 @@ public class ServerDetailsController
         this.mapController = mapController;
     }
 
-    public int getServerId()
-    {
-        return server.id();
-    }
-
     @FXML
     public void initialize()
     {
+        // Привязка обработчиков нажатий
         closeButton.setOnAction(e -> close());
         deleteButton.setOnAction(e -> onDelete());
         statusSwitch.setOnAction(e -> onSwitchToggled());
         diagnosticButton.setOnAction(e -> onDiagnosticClick());
     }
 
+    // ОТКРЫТИЕ И ЗАКРЫТИЕ МОДАЛКИ
     public void show()
     {
         try
         {
+            // Открываем модалку и передаем контроллер
             FXMLLoader loader = new FXMLLoader(getClass().getResource(
                 "/ru/miet/activitycontroller/serverdetails_scene.fxml"));
 
             loader.setController(this);
             Parent root = loader.load();
 
+            // Показываем название и статус
             titleLabel.setText("Сервис: " + server.name());
-            statusLabel.setText("Текущий статус: " + statusText(server.status()));
+            statusLabel.setText("Текущий статус: " + UiUtilities.getStatusText(server.status()));
 
+            // Показываем свич контроля при необходимости
             boolean showSwitch = server.status() == ServerStatus.ERROR || server.status() == ServerStatus.CONTROL;
             switchBox.setVisible(showSwitch);
             switchBox.setManaged(showSwitch);
@@ -83,9 +88,10 @@ public class ServerDetailsController
             if (showSwitch)
             {
                 statusSwitch.setSelected(server.status() == ServerStatus.CONTROL);
-                applySwitchStyle(server.status() == ServerStatus.CONTROL ? ServerStatus.CONTROL : ServerStatus.ERROR);
+                UiUtilities.applySwitchStyle(statusSwitch, server.status() == ServerStatus.CONTROL ? ServerStatus.CONTROL : ServerStatus.ERROR);
             }
 
+            // Показываем заметки, если они есть
             if (server.notes() != null && !server.notes().trim().isEmpty())
             {
                 notesBox.setVisible(true);
@@ -98,6 +104,7 @@ public class ServerDetailsController
                 notesBox.setManaged(false);
             }
 
+            // Задаем параметры и заполняем сцену
             double width = LayoutScale.scaled(420.0);
             double height = LayoutScale.scaled(540.0);
 
@@ -116,22 +123,6 @@ public class ServerDetailsController
         }
     }
 
-    public void update(ServerResult fresh)
-    {
-        if (fresh.status() != this.server.status())
-        {
-            this.server = fresh;
-            statusLabel.setText("Текущий статус: " + statusText(fresh.status()));
-
-            if (statusSwitch != null && statusSwitch.isVisible())
-            {
-                statusSwitch.setSelected(fresh.status() == ServerStatus.CONTROL);
-                applySwitchStyle(fresh.status() == ServerStatus.CONTROL ? ServerStatus.CONTROL : ServerStatus.ERROR);
-            }
-
-        }
-    }
-        
     public void close()
     {
         if (stage != null)
@@ -139,7 +130,25 @@ public class ServerDetailsController
             stage.close();
         } 
     }
+    
+    // ОБНОВЛЕНИЕ ИНТЕРФЕЙСА
+    public void update(ServerResult fresh)
+    {
+        if (fresh.status() != this.server.status())
+        {
+            this.server = fresh;
+            statusLabel.setText("Текущий статус: " + UiUtilities.getStatusText(fresh.status()));
 
+            if (statusSwitch != null && statusSwitch.isVisible())
+            {
+                statusSwitch.setSelected(fresh.status() == ServerStatus.CONTROL);
+                UiUtilities.applySwitchStyle(statusSwitch, fresh.status() == ServerStatus.CONTROL ? ServerStatus.CONTROL : ServerStatus.ERROR);
+            }
+
+        }
+    }
+
+    // ОБРАБОТЧИКИ КНОПОК И СВИЧА
     private void onSwitchToggled()
     {
         ServerStatus target = statusSwitch.isSelected() ? ServerStatus.CONTROL : ServerStatus.ERROR;
@@ -148,16 +157,16 @@ public class ServerDetailsController
         {
             database.updateServerStatus(server.id(), target);
             this.server = new ServerResult(server.id(), server.name(), server.latitude(), server.longitude(), target, server.address(), server.notes());
-            statusLabel.setText("Текущий статус: " + statusText(server.status()));
-            applySwitchStyle(target);
+            statusLabel.setText("Текущий статус: " + UiUtilities.getStatusText(server.status()));
+            UiUtilities.applySwitchStyle(statusSwitch, target);
             mapController.applyStatusToUi(server.id(), target);
         }
         catch(Exception e)
         {
             Viewer.showErrorAlert("Ошибка изменения статуса", e.getMessage());
             statusSwitch.setSelected(server.status() == ServerStatus.CONTROL);
-            statusLabel.setText("Текущий статус: " + statusText(server.status()));
-            applySwitchStyle(server.status()); 
+            statusLabel.setText("Текущий статус: " + UiUtilities.getStatusText(server.status()));
+            UiUtilities.applySwitchStyle(statusSwitch, server.status()); 
         }
     }
 
@@ -175,36 +184,12 @@ public class ServerDetailsController
         }
     }
 
-    private void applySwitchStyle(ServerStatus status)
-    {
-        if (status == ServerStatus.CONTROL)
-        {
-            statusSwitch.setText("ВКЛ");
-            statusSwitch.getStyleClass().setAll("toggle-button", "switch-on");
-        }
-        else
-        {
-            statusSwitch.setText("ВЫКЛ");
-            statusSwitch.getStyleClass().setAll("toggle-button", "switch-off");
-        }
-    }
-
-    private static String statusText(ServerStatus status)
-    {
-        return switch (status)
-        {
-            case OK -> "Все работает исправно";
-            case ERROR -> "Сервис работает некорректно. Выполните диагностику и обратитесь к системному администратору";
-            case CONTROL -> "У сервиса замечены проблемы. Уже ведутся работы по их исправлению";
-            case WARNING -> "Время ответа сервиса растет. Рекомендуется провести диагностику и следить за его дальнейшей работой";
-        };
-    }
-
     private void onDiagnosticClick()
     {
         diagnosticButton.setDisable(true);
         diagnosticButton.setText("Диагностика...");
 
+        // Создаем новый Task, который пингует выбранный сервер
         Task<Pinger.PingResult> task = new Task<>()
         {
             @Override
@@ -214,6 +199,7 @@ public class ServerDetailsController
             }
         };
 
+        // Если все сработало корректно - открываем модалку с диагностикой
         task.setOnSucceeded(e -> {
             diagnosticButton.setDisable(false);
             diagnosticButton.setText("Провести диагностику");
@@ -230,30 +216,36 @@ public class ServerDetailsController
             }
         });
 
+        // Если диагностика не приходит - показываем ошибку
         task.setOnFailed(e -> {
             diagnosticButton.setDisable(false);
             diagnosticButton.setText("Провести диагностику");
             Viewer.showErrorAlert("Ошибка", "Ошибка при выполнении диагностики");
         });
 
-        // 5. Запускаем поток
+        // Запускаем поток
         new Thread(task).start();
     }
 
+    // МОДАЛКА ДИАГНОСТИКИ
     private void showPingResultWindow(String pingText)
     {
+        // Открываем модалку
         Stage diagnosticStage = new Stage();
         diagnosticStage.initModality(javafx.stage.Modality.APPLICATION_MODAL);
         diagnosticStage.setTitle("Результат пинга");
         diagnosticStage.setResizable(false);
 
+        // Задаем размер
         double targetWidth = LayoutScale.scaled(420.0);
         double targetHeight = LayoutScale.scaled(540.0);
 
+        // Создаем контейнер
         VBox layout = new VBox(LayoutScale.scaled(15));
         layout.getStyleClass().add("card-panel");
         layout.setAlignment(javafx.geometry.Pos.TOP_LEFT);
 
+        // Текст результата диагностики
         Label pingLabel = new Label(pingText);
         pingLabel.getStyleClass().add("ping-console");
         pingLabel.setWrapText(true);
@@ -262,11 +254,13 @@ public class ServerDetailsController
         Region spacer = new Region();
         VBox.setVgrow(spacer, javafx.scene.layout.Priority.ALWAYS);
 
+        // Кнопка выхода
         Button goBackButton = new Button("Ок");
         goBackButton.getStyleClass().add("btn-secondary");
         goBackButton.setMaxWidth(Double.MAX_VALUE);
         goBackButton.setOnAction(e -> diagnosticStage.close());
 
+        // Заполняем сцену и показываем
         layout.getChildren().addAll(pingLabel, spacer, goBackButton);
         Scene scene = new Scene(layout, targetWidth, targetHeight);
         ThemeManager.applyToScene(scene);

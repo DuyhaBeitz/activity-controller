@@ -1,17 +1,15 @@
 package ru.miet.activitycontroller.ui;
 
-import javafx.stage.Screen;
-import javafx.beans.binding.Bindings;
-import javafx.beans.binding.DoubleBinding;
-import javafx.beans.value.ObservableDoubleValue;
-
 import java.awt.*;
 
 public class LayoutScale
 {
+    // Множитель размера экрана
     private static final double SCREEN_SCALE;
 
-    static {
+    // Считаем множитель по ширине экрана
+    static
+    {
         double scale = 1.0;
         try
         {
@@ -26,11 +24,15 @@ public class LayoutScale
         SCREEN_SCALE = scale;
     }
 
+    // Геттер множителя
     public static double getScreenScale()
     {
         return SCREEN_SCALE;
     }
 
+    /**
+     * Рассчитывает нормальный размер обьекта на экране для разных разрешений
+     */
     public static double scaled(double baseValue)
     {
         return baseValue * SCREEN_SCALE;

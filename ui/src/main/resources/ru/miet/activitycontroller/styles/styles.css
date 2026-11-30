@@ -436,8 +436,15 @@
 {
     -fx-text-fill: -text-primary;
 }
-.activity-chart .chart-series-line
-{
+.activity-chart .chart-series-line,
+.activity-chart .default-color0.chart-series-line,
+.activity-chart .default-color1.chart-series-line,
+.activity-chart .default-color2.chart-series-line,
+.activity-chart .default-color3.chart-series-line,
+.activity-chart .default-color4.chart-series-line,
+.activity-chart .default-color5.chart-series-line,
+.activity-chart .default-color6.chart-series-line,
+.activity-chart .default-color7.chart-series-line {
     -fx-stroke: -btn-secondary;
     -fx-stroke-width: 2.5px;
 }

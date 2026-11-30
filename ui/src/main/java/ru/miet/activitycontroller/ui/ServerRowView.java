@@ -8,6 +8,7 @@ import javafx.scene.control.Button;
 
 public class ServerRowView
 {
+    // Обьекты, содержащиеся в каждой строке
     HBox container;
     Circle statusIndicator;
     Label nameLabel;
