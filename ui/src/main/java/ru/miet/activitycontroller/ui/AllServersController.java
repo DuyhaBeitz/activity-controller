@@ -3,6 +3,8 @@ package ru.miet.activitycontroller.ui;
 // Импорты
 import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.CustomMenuItem;
 import javafx.collections.transformation.FilteredList;
 import javafx.collections.transformation.SortedList;
 import javafx.concurrent.Task;
@@ -33,6 +35,11 @@ import javafx.scene.layout.VBox;
 import javafx.scene.shape.Circle;
 import ru.miet.activitycontroller.core.Database.ServerResult;
 import ru.miet.activitycontroller.core.PingHistory;
+import javafx.scene.control.CheckMenuItem;
+import javafx.scene.control.SeparatorMenuItem;
+import ru.miet.activitycontroller.core.Database.Tag;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -98,6 +105,11 @@ public class AllServersController
     private final Map<Integer, ServerResult> currentServers = new HashMap<>();
     private Integer selectedServerId = null;
 
+    // Кэш тегов: serverId -> список тегов этого сервера
+    private final Map<Integer, List<Tag>> serverTagsCache = new ConcurrentHashMap<>();
+    // Выбранные в меню ID тегов для фильтрации (если пусто — показываем все)
+    private final Set<Integer> selectedFilterTagIds = new HashSet<>();
+
     // Сортировка
     private enum SortMode
     {
@@ -141,11 +153,12 @@ public class AllServersController
     /* МЕТОДЫ
     1. Инициализация и зависимости
     2. Сортировка
-    3. Фильтрация и синхронизация списка
-    4. Правая панель информации и тикер времени
-    5. График: инициализация
-    6. График: загрузка и обновление данных
-    7. График: live-режим и окно
+    3. Фильтрация по тегам
+    4. Поиск и синхронизация списка
+    5. Правая панель информации и тикер времени
+    6. График: инициализация
+    7. График: загрузка и обновление данных
+    8. График: live-режим и окно
     */
 
     // 1. ИНИЦИАЛИЗАЦИЯ И ЗАВИСИМОСТИ
@@ -164,13 +177,12 @@ public class AllServersController
             syncRowsWithSortedList();
         });
 
-        // Слушатель поиска
-        searchField.textProperty().addListener((obs, oldText, newText) -> {
-            updateFilterPredicate(newText);
-        });
+        // Слушатель фильтрации и поиска
+        searchField.textProperty().addListener((obs, oldText, newText) -> applyCombinedFilter());
 
         // Слушатель изменения при сортировке по времени
         sharedList.addListener((ListChangeListener<ServerResult>) change -> {
+            reloadTagFilterMenu();
             if (isResponseTimeSortActive)
             {
                 refreshResponseTimeCacheAsync();
@@ -193,6 +205,7 @@ public class AllServersController
         // Первоначальная инициализация необходимых вещей
         syncRowsWithSortedList();
         initChartControls();
+        reloadTagFilterMenu();
     }
 
     // 2. СОРТИРОВКА
@@ -347,14 +360,118 @@ public class AllServersController
         new Thread(task).start();
     }
 
-    // 3. ФИЛЬТРАЦИЯ И СИНХРОНИЗАЦИЯ СПИСКА
-    private void updateFilterPredicate(String query)
+    // 3. ФИЛЬТРАЦИЯ ПО ТЕГАМ
+    public void reloadTagFilterMenu()
     {
-        // Нормируем введенный текст
-        String normalizedQuery = (query == null) ? "" : query.trim().toLowerCase();
+        if (mapController == null || mapController.getDatabase() == null) return;
 
-        // Задаем предикат на содержание строки
+        try
+        {
+            var db = mapController.getDatabase();
+
+            // Обновляем кэш тегов для всех серверов
+            serverTagsCache.clear();
+            for (ServerResult server : mapController.getMasterServers())
+            {
+                serverTagsCache.put(server.id(), db.getTagsForServer(server.id()));
+            }
+
+            // Перестраиваем выпадающее меню filterButton
+            List<Tag> allTags = db.getTags();
+            filterButton.getItems().clear();
+
+            // Убираем из выбранных фильтров теги, которых больше нет в БД
+            Set<Integer> existingTagIds = new HashSet<>();
+            for (Tag t : allTags) existingTagIds.add(t.id());
+            selectedFilterTagIds.retainAll(existingTagIds);
+
+            MenuItem resetItem = new MenuItem("Сбросить фильтры (Все)");
+            resetItem.setOnAction(e -> {
+                selectedFilterTagIds.clear();
+                for (MenuItem item : filterButton.getItems())
+                {
+                    if (item instanceof CustomMenuItem customItem
+                            && customItem.getContent() instanceof CheckBox cb)
+                    {
+                        cb.setSelected(false);
+                    }
+                }
+                updateFilterButtonTitle();
+                applyCombinedFilter();
+            });
+
+            filterButton.getItems().addAll(resetItem, new SeparatorMenuItem());
+
+            for (Tag tag : allTags)
+            {
+                CheckBox checkBox = new CheckBox(tag.name());
+                checkBox.setSelected(selectedFilterTagIds.contains(tag.id()));
+                checkBox.getStyleClass().add("filter-check-box");
+
+                // Второй параметр false (hideOnClick = false) запрещает закрывать меню при клике!
+                CustomMenuItem customItem = new CustomMenuItem(checkBox, false);
+
+                checkBox.selectedProperty().addListener((obs, wasSelected, isSelected) -> {
+                    if (isSelected)
+                    {
+                        selectedFilterTagIds.add(tag.id());
+                    }
+                    else
+                    {
+                        selectedFilterTagIds.remove(tag.id());
+                    }
+                    updateFilterButtonTitle();
+                    applyCombinedFilter();
+                });
+
+                filterButton.getItems().add(customItem);
+            }
+
+            updateFilterButtonTitle();
+            applyCombinedFilter();
+        }
+        catch (Exception e)
+        {
+            System.err.println("Ошибка загрузки тегов для фильтра: " + e.getMessage());
+        }
+    }
+
+    private void updateFilterButtonTitle()
+    {
+        if (selectedFilterTagIds.isEmpty())
+        {
+            filterButton.setText("Выбрать тег");
+        }
+        else
+        {
+            filterButton.setText("Теги (" + selectedFilterTagIds.size() + ")");
+        }
+    }
+
+    // 4. ПОИСК И СИНХРОНИЗАЦИЯ СПИСКА
+    private void applyCombinedFilter()
+    {
+        String rawQuery = searchField.getText();
+        String normalizedQuery = (rawQuery == null) ? "" : rawQuery.trim().toLowerCase();
+
         filteredServers.setPredicate(server -> {
+            List<Tag> tags = serverTagsCache.getOrDefault(server.id(), List.of());
+
+            // Проверка фильтра по тегам (если выбран хотя бы один тег)
+            if (!selectedFilterTagIds.isEmpty())
+            {
+                Set<Integer> serverTagIds = new HashSet<>();
+                for (Tag t : tags)
+                {
+                    serverTagIds.add(t.id());
+                }
+                if (!serverTagIds.containsAll(selectedFilterTagIds))
+                {
+                    return false;
+                }
+            }
+
+            // Проверка живого поиска (по имени, адресу или названию тега)
             if (normalizedQuery.isEmpty())
             {
                 return true;
@@ -364,10 +481,11 @@ public class AllServersController
                     && server.name().toLowerCase().contains(normalizedQuery);
             boolean matchesAddress = server.address() != null
                     && server.address().toLowerCase().contains(normalizedQuery);
+            boolean matchesTag = tags.stream()
+                    .anyMatch(t -> t.name() != null && t.name().toLowerCase().contains(normalizedQuery));
 
-            return matchesName || matchesAddress;
+            return matchesName || matchesAddress || matchesTag;
         });
-        // Изменение предиката автоматически триггерит пересортировку и syncRowsWithSortedList()
     }
 
     private void syncRowsWithSortedList()
@@ -420,7 +538,7 @@ public class AllServersController
     private ServerRowView createServerRowView(ServerResult server)
     {
         // Сохдаем контейнер
-        HBox serverRow = new HBox(8);
+        HBox serverRow = new HBox(LayoutScale.scaled(8));
         serverRow.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
         serverRow.getStyleClass().add("server-row");
         serverRow.setMaxWidth(Double.MAX_VALUE);
@@ -452,7 +570,7 @@ public class AllServersController
         return new ServerRowView(serverRow, statusIndicator, nameLabel, null, server.status());
     }
 
-    // 4. ПРАВАЯ ПАНЕЛЬ ИНФОРМАЦИИ И ТИКЕР ВРЕМЕНИ
+    // 5. ПРАВАЯ ПАНЕЛЬ ИНФОРМАЦИИ И ТИКЕР ВРЕМЕНИ
     private void showServerDetails(ServerResult server)
     {
         // Проявляем правую панель, когда выбрали сервер и устанавливаем название со статусом
@@ -522,7 +640,7 @@ public class AllServersController
         }
     }
 
-    // 5. ГРАФИК: ИНИЦИАЛИЗАЦИЯ
+    // 6. ГРАФИК: ИНИЦИАЛИЗАЦИЯ
     private void initChartControls()
     {
         // Заполняем список метрик
@@ -704,7 +822,7 @@ public class AllServersController
         });
     }
 
-    // 6. ГРАФИК: ЗАГРУЗКА И ОБНОВЛЕНИЕ ДАННЫХ
+    // 7. ГРАФИК: ЗАГРУЗКА И ОБНОВЛЕНИЕ ДАННЫХ
     private void loadChartDataAsync()
     {
         if (selectedServerId == null)
@@ -979,7 +1097,7 @@ public class AllServersController
         uptimeStatLabel.setText(String.format(java.util.Locale.US, "%.1f%%", res.uptime()));
     }
 
-    // 7. ГРАФИК: LIVE-РЕЖИМ И ОКНО
+    // 8. ГРАФИК: LIVE-РЕЖИМ И ОКНО
     private void snapToLive()
     {
         // Ставим окно в данный момент времени и меняем текст кнопки

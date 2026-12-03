@@ -5,6 +5,7 @@
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.ScrollPane?>
 <?import javafx.scene.control.ToggleButton?>
+<?import javafx.scene.control.TextField?>
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.Region?>
 <?import javafx.scene.layout.VBox?>
@@ -47,6 +48,18 @@
                                       onAction="#onThemeSwitchClick"/>
                     </children>
                 </HBox>
+
+                <VBox spacing="6.0" maxWidth="1.7976931348623157E308">
+                    <children>
+                        <Label text="Порог времени ответа для WARNING (сек):"
+                               wrapText="true"
+                               styleClass="label-bold" />
+                        <TextField fx:id="warningThresholdField"
+                                   promptText="Например: 3.0"
+                                   styleClass="styled-input"
+                                   maxWidth="1.7976931348623157E308" />
+                    </children>
+                </VBox>
 
                 <Region VBox.vgrow="ALWAYS" />
 

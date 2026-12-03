@@ -317,6 +317,29 @@
     -fx-text-fill: -text-primary;
 }
 
+.filter-check-box {
+    -fx-text-fill: -text-primary;
+    -fx-font-size: 1em;
+    -fx-cursor: hand;
+}
+
+.filter-check-box .box {
+    -fx-background-color: -bg-card;
+    -fx-border-color: -border-color;
+    -fx-border-radius: 3px;
+}
+
+.filter-check-box:selected .box
+{
+    -fx-background-color: -btn-secondary;
+    -fx-border-color: -btn-secondary;
+}
+
+.filter-check-box:selected .mark
+{
+    -fx-background-color: white;
+}
+
 /* ГРАФИК АКТИВНОСТИ И КАРТОЧКИ СТАТИСТИКИ */
 .chart-container
 {
@@ -468,4 +491,36 @@
     -fx-text-fill: -text-on-dark;
     -fx-border-color: transparent;
     -fx-cursor: hand;
+}
+
+/* ЧИПЫ ТЕГОВ */
+.tag-chip
+{
+    -fx-background-color: -bg-row;
+    -fx-text-fill: -text-primary;
+    -fx-border-color: -border-color;
+    -fx-border-width: 1px;
+    -fx-background-radius: 14px;
+    -fx-border-radius: 14px;
+    -fx-padding: 0.35em 0.85em;
+    -fx-font-size: 0.95em;
+    -fx-cursor: hand;
+}
+
+.tag-chip:hover
+{
+    -fx-background-color: -bg-row-hover;
+}
+
+.tag-chip:selected
+{
+    -fx-background-color: -btn-secondary;
+    -fx-text-fill: -text-on-dark;
+    -fx-border-color: -btn-secondary;
+    -fx-font-weight: bold;
+}
+
+.tag-chip-system
+{
+    -fx-border-color: -btn-secondary;
 }

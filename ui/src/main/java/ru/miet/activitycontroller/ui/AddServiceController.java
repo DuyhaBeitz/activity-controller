@@ -1,11 +1,20 @@
 package ru.miet.activitycontroller.ui;
 
 import javafx.fxml.FXML;
-import javafx.scene.control.TextField;
 import javafx.scene.control.TextArea;
+import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.layout.FlowPane;
 import javafx.stage.Stage;
 import ru.miet.activitycontroller.core.Database;
+import ru.miet.activitycontroller.core.Database.Tag;
 import ru.miet.activitycontroller.core.ServerStatus;
+import ru.miet.activitycontroller.core.SystemTag;
+
+import java.sql.SQLException;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 public class AddServiceController
 {
@@ -14,23 +23,66 @@ public class AddServiceController
     @FXML private TextField latField;
     @FXML private TextField lngField;
     @FXML private TextField addressField;
+    @FXML private FlowPane tagsFlowPane;
+    @FXML private TextField newTagField;
     @FXML private TextArea notesArea;
+    
 
     // Остальные поля
     private boolean isOpenedFromList = false;
     private Database database;
     private MapController mapController;
+    private final Map<ToggleButton, Tag> tagChips = new HashMap<>();
 
     // ЗАВИСИМОСТИ
     public void setDependencies(Database database, MapController mapController)
     {
         this.database = database;
         this.mapController = mapController;
+        loadAvailableTags();
     }
 
     public void setOpenedFromList(boolean openedFromList)
     {
         this.isOpenedFromList = openedFromList;
+    }
+
+    // ТЕГИ
+    private void loadAvailableTags()
+    {
+        if (database == null || tagsFlowPane == null) return;
+
+        tagsFlowPane.getChildren().clear();
+        tagChips.clear();
+
+        try
+        {
+            List<Tag> tags = database.getTags();
+            for (Tag tag : tags)
+            {
+                // Системный тег SHOW_ON_MAP включаем по умолчанию
+                boolean defaultSelected = SystemTag.SHOW_ON_MAP.key().equals(tag.key());
+                addTagChipToUi(tag, defaultSelected);
+            }
+        }
+        catch (SQLException e)
+        {
+            System.err.println("Не удалось загрузить теги: " + e.getMessage());
+        }
+    }
+
+    private void addTagChipToUi(Tag tag, boolean selected)
+    {
+        ToggleButton chip = new ToggleButton(tag.name());
+        chip.setSelected(selected);
+        chip.getStyleClass().add("tag-chip");
+        if (tag.isSystem())
+        {
+            chip.getStyleClass().add("tag-chip-system");
+        }
+
+        tagChips.put(chip, tag);
+        tagsFlowPane.getChildren().add(chip);
     }
 
     // ОБРАБОТЧИКИ
@@ -55,6 +107,31 @@ public class AddServiceController
         {
             Viewer.showErrorAlert("Ошибка", ex.getMessage());
             ex.printStackTrace();
+        }
+    }
+
+    @FXML
+    private void onCreateTagClick()
+    {
+        String tagName = newTagField.getText().trim();
+        if (tagName.isEmpty())
+        {
+            return;
+        }
+
+        try
+        {
+            int newId = database.createTag(tagName);
+            if (newId != -1)
+            {
+                Tag created = new Tag(newId, null, tagName, false);
+                addTagChipToUi(created, true); // Сразу делаем новый тег выбранным
+                newTagField.clear();
+            }
+        }
+        catch (SQLException e)
+        {
+            Viewer.showErrorAlert("Ошибка создания тега", "Возможно, тег с таким названием уже существует.");
         }
     }
 
@@ -97,7 +174,29 @@ public class AddServiceController
             // Если все четко - создаем маркер
             if (generatedId != -1)
             {
-                mapController.addNewMarkerDirectly(generatedId, lat, lng, name, status, address, notes);
+                boolean showOnMap = false;
+                boolean hasHardwareTag = false;
+
+                // Привязываем все выбранные теги к новому серверу
+                for (var entry : tagChips.entrySet())
+                {
+                    if (entry.getKey().isSelected())
+                    {
+                        Tag tag = entry.getValue();
+                        database.addTagToServer(generatedId, tag.id());
+
+                        if (SystemTag.SHOW_ON_MAP.key().equals(tag.key()))
+                        {
+                            showOnMap = true;
+                        }
+                        if (SystemTag.HARDWARE_ANALYTICS.key().equals(tag.key()))
+                        {
+                            hasHardwareTag = true;
+                        }
+                    }
+                }
+
+                mapController.addNewMarkerDirectly(generatedId, lat, lng, name, status, address, notes, showOnMap, showOnMap && hasHardwareTag);
             }
 
             // Закрываем окно

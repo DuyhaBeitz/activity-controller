@@ -2,10 +2,12 @@
 <?import javafx.geometry.Insets?>
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.Label?>
-<?import javafx.scene.control.TextField?>
-<?import javafx.scene.control.TextArea?>
-<?import javafx.scene.layout.VBox?>
 <?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.TextArea?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.FlowPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.VBox?>
 
 <ScrollPane fitToWidth="true"
             styleClass="transparent-scroll, app-bg"
@@ -38,6 +40,20 @@
                 <Label text="Введите адрес сервера:" wrapText="true" styleClass="label-bold" />
                 <TextField fx:id="addressField" promptText="Введите адрес" styleClass="styled-input" maxWidth="1.7976931348623157E308"/>
 
+                <Label text="Теги сервиса:" wrapText="true" styleClass="label-bold" />
+                <FlowPane fx:id="tagsFlowPane" hgap="8.0" vgap="8.0" maxWidth="1.7976931348623157E308" />
+
+                <HBox spacing="8.0" alignment="CENTER_LEFT">
+                    <TextField fx:id="newTagField"
+                               promptText="Создать новый тег..."
+                               styleClass="styled-input"
+                               HBox.hgrow="ALWAYS" />
+                    <Button text="+ Добавить"
+                            onAction="#onCreateTagClick"
+                            styleClass="btn-secondary"
+                            minWidth="-Infinity" />
+                </HBox>
+                
                 <Label text="Добавить заметку:" wrapText="true" styleClass="label-bold" />
                 <TextArea fx:id="notesArea" promptText="Введите текст..." wrapText="true" prefRowCount="4" styleClass="styled-textarea" />
 

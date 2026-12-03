@@ -9,6 +9,7 @@ import netscape.javascript.JSObject;
 import ru.miet.activitycontroller.core.Database;
 import ru.miet.activitycontroller.core.ServerStatus;
 import ru.miet.activitycontroller.core.Service;
+import ru.miet.activitycontroller.core.SystemTag;
 import ru.miet.activitycontroller.core.Database.ServerResult;
 
 import java.util.concurrent.Executors;
@@ -283,7 +284,7 @@ public class MapController
             modalStage.setResizable(false);
 
             double dynamicWidth = LayoutScale.scaled(500.0);
-            double dynamicHeight = LayoutScale.scaled(620.0);
+            double dynamicHeight = LayoutScale.scaled(700.0);
 
             Scene dialogScene = new Scene(root, dynamicWidth, dynamicHeight);
             ThemeManager.applyToScene(dialogScene);
@@ -335,28 +336,45 @@ public class MapController
     {
         for (Database.ServerResult server : servers)
         {
-            String jsCommand = String.format(java.util.Locale.US,
-                "addServiceMarker(%d, %.6f, %.6f, '%s', '%s', '%s', '%s')",
-                server.id(),
-                server.latitude(),
-                server.longitude(),
-                UiUtilities.escapeJs(server.name()),
-                UiUtilities.escapeJs(server.status().name()),
-                UiUtilities.escapeJs(server.address()),
-                UiUtilities.escapeJs(server.notes())
-            );
+            try
+            {
+                boolean showOnMap = database.hasTag(server.id(), SystemTag.SHOW_ON_MAP);
+                boolean hasHardwareTag = database.hasTag(server.id(), SystemTag.HARDWARE_ANALYTICS);
+                boolean showInSidebar = showOnMap && hasHardwareTag;
 
-            javafx.application.Platform.runLater(() -> {
-                webEngine.executeScript(jsCommand);
-                createServerRow(server);
-                serversById.put(server.id(), server);
-            });
+                String jsCommand = String.format(java.util.Locale.US,
+                    "addServiceMarker(%d, %.6f, %.6f, '%s', '%s', '%s', '%s')",
+                    server.id(),
+                    server.latitude(),
+                    server.longitude(),
+                    UiUtilities.escapeJs(server.name()),
+                    UiUtilities.escapeJs(server.status().name()),
+                    UiUtilities.escapeJs(server.address()),
+                    UiUtilities.escapeJs(server.notes())
+                );
+
+                javafx.application.Platform.runLater(() -> {
+                    if (showOnMap)
+                    {
+                        webEngine.executeScript(jsCommand);
+                    }
+                    if (showInSidebar)
+                    {
+                        createServerRow(server);
+                    }
+                    serversById.put(server.id(), server);
+                });
+            }
+            catch (SQLException e)
+            {
+                System.err.println("Ошибка при загрузке данных из БД на карту: " + e.getMessage());
+            }
         }
     }
 
-    public void addNewMarkerDirectly(int id, float lat, float lng, String name, String status, String address, String notes)
+    public void addNewMarkerDirectly(int id, float lat, float lng, String name, String status, String address, String notes, boolean showOnMap, boolean showInSidebar)
     {
-        if (webEngine.getLoadWorker().getState() == Worker.State.SUCCEEDED)
+        if (showOnMap && webEngine.getLoadWorker().getState() == Worker.State.SUCCEEDED)
         {
             String jsCommand = String.format(java.util.Locale.US,
             "addServiceMarker(%d, %.6f, %.6f, '%s', '%s', '%s', '%s')",
@@ -375,7 +393,10 @@ public class MapController
             try
             {
                 ServerResult server = new ServerResult(id, name, lat, lng, ServerStatus.valueOf(status), address, notes);
-                createServerRow(server);
+                if (showInSidebar)
+                {
+                    createServerRow(server);
+                }
                 serversById.put(id, server);
                 masterServers.add(server);
             }
@@ -604,22 +625,27 @@ public class MapController
 
             for (ServerResult fresh : updatedServers)
             {
+                boolean isNewServer = !serversById.containsKey(fresh.id());
                 ServerRowView rowView = serverRowsById.get(fresh.id());
 
-                // Если в бд появляется новый сервер извне - добавляем на карту
-                if (rowView == null)
+                if (isNewServer)
                 {
-                    createServerRow(fresh);
-                    if (webEngine.getLoadWorker().getState() == Worker.State.SUCCEEDED)
+                    boolean showOnMap = database.hasTag(fresh.id(), SystemTag.SHOW_ON_MAP);
+                    boolean showInSidebar = showOnMap && database.hasTag(fresh.id(), SystemTag.HARDWARE_ANALYTICS);
+
+                    if (showInSidebar)
+                    {
+                        createServerRow(fresh);
+                    }
+                    if (showOnMap && webEngine.getLoadWorker().getState() == Worker.State.SUCCEEDED)
                     {
                         String js = String.format(java.util.Locale.US, "addServiceMarker(%d, %.6f, %.6f, '%s', '%s', '%s', '%s')",
                             fresh.id(), fresh.latitude(), fresh.longitude(), UiUtilities.escapeJs(fresh.name()), fresh.status().name(), UiUtilities.escapeJs(fresh.address()), UiUtilities.escapeJs(fresh.notes()));
                         webEngine.executeScript(js);
                     }
                 }
-                else if (rowView.currentStatus != fresh.status())
+                else if (rowView != null && rowView.currentStatus != fresh.status())
                 {
-                    // Иначе просто обновляем визуал
                     applyStatusToUi(fresh.id(), fresh.status());
                 }
             }

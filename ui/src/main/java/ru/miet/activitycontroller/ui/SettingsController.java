@@ -4,6 +4,7 @@ import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ToggleButton;
+import javafx.scene.control.TextField;
 import javafx.scene.layout.HBox;
 import javafx.stage.Stage;
 import ru.miet.activitycontroller.core.AppSettings;
@@ -15,6 +16,7 @@ public class SettingsController
     @FXML private Label switchThemeLabel;
     @FXML private ToggleButton themeSwitch;
     @FXML private Button saveButton;
+    @FXML private TextField warningThresholdField;
 
     // Флаг темной темы
     private boolean initialDarkTheme;
@@ -26,6 +28,7 @@ public class SettingsController
         initialDarkTheme = ThemeManager.isDarkTheme();
         themeSwitch.setSelected(initialDarkTheme);
         updateSwitchVisuals(initialDarkTheme);
+        warningThresholdField.setText(String.valueOf(AppSettings.getWarningThresholdSec()));
     }
 
     // ОБРАБОТЧИКИ
@@ -40,11 +43,36 @@ public class SettingsController
     @FXML
     private void onSaveSettingsClick()
     {
-        boolean selectedDark = themeSwitch.isSelected();
-        initialDarkTheme = selectedDark;
-        AppSettings.setDarkTheme(selectedDark);
-        ThemeManager.setDarkTheme(selectedDark);
-        closeWindow();
+        try
+        {
+            // Поддерживаем ввод как с точкой, так и с запятой
+            String rawThreshold = warningThresholdField.getText().trim().replace(',', '.');
+            double threshold = Double.parseDouble(rawThreshold);
+
+            if (threshold <= 0.0 || threshold > 60.0)
+            {
+                throw new IllegalArgumentException("Порог времени ответа должен быть от 0.1 до 60 секунд.");
+            }
+
+            // Сохраняем тему
+            boolean selectedDark = themeSwitch.isSelected();
+            initialDarkTheme = selectedDark;
+            AppSettings.setDarkTheme(selectedDark);
+            ThemeManager.setDarkTheme(selectedDark);
+
+            // Сохраняем порог WARNING
+            AppSettings.setWarningThresholdSec(threshold);
+
+            closeWindow();
+        }
+        catch (NumberFormatException e)
+        {
+            Viewer.showErrorAlert("Ошибка ввода", "Порог времени ответа должен быть числом (например, 3.0).");
+        }
+        catch (IllegalArgumentException e)
+        {
+            Viewer.showErrorAlert("Ошибка ввода", e.getMessage());
+        }
     }
 
     // ВСПОМОГАТЕЛЬНЫЕ МЕТОДЫ
