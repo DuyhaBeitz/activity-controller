@@ -33,7 +33,7 @@
               GridPane.columnIndex="1" 
               GridPane.rowIndex="0">
               
-            <Label fx:id="mainLabel" text="МОНИТОРИНГ" styleClass="title-large"/>
+            <Label fx:id="mainLabel" text="МОНИТОРИНГ НА КАРТЕ" styleClass="title-large"/>
             
             <ScrollPane fx:id="serversScrollPane"
                         fitToWidth="true" 

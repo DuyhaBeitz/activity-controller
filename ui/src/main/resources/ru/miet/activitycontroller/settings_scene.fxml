@@ -9,6 +9,7 @@
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.Region?>
 <?import javafx.scene.layout.VBox?>
+<?import javafx.scene.layout.FlowPane?>
 
 <ScrollPane fitToWidth="true"
             fitToHeight="true"
@@ -48,6 +49,17 @@
                                       onAction="#onThemeSwitchClick"/>
                     </children>
                 </HBox>
+
+                <!-- Выбор 4 временных промежутков для графика -->
+                <VBox spacing="8.0" maxWidth="1.7976931348623157E308">
+                    <children>
+                        <Label fx:id="rangesTitleLabel"
+                            text="Промежутки на графике (выберите 4):"
+                            wrapText="true"
+                            styleClass="label-bold" />
+                        <FlowPane fx:id="rangesFlowPane" hgap="8.0" vgap="8.0" maxWidth="1.7976931348623157E308" />
+                    </children>
+                </VBox>
 
                 <VBox spacing="6.0" maxWidth="1.7976931348623157E308">
                     <children>

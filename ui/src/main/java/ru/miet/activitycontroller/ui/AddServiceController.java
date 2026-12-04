@@ -39,6 +39,8 @@ public class AddServiceController
     {
         this.database = database;
         this.mapController = mapController;
+        tagsFlowPane.setHgap(LayoutScale.scaled(8.0));
+        tagsFlowPane.setVgap(LayoutScale.scaled(8.0));
         loadAvailableTags();
     }
 
@@ -175,7 +177,6 @@ public class AddServiceController
             if (generatedId != -1)
             {
                 boolean showOnMap = false;
-                boolean hasHardwareTag = false;
 
                 // Привязываем все выбранные теги к новому серверу
                 for (var entry : tagChips.entrySet())
@@ -189,14 +190,10 @@ public class AddServiceController
                         {
                             showOnMap = true;
                         }
-                        if (SystemTag.HARDWARE_ANALYTICS.key().equals(tag.key()))
-                        {
-                            hasHardwareTag = true;
-                        }
                     }
                 }
 
-                mapController.addNewMarkerDirectly(generatedId, lat, lng, name, status, address, notes, showOnMap, showOnMap && hasHardwareTag);
+                mapController.addNewMarkerDirectly(generatedId, lat, lng, name, status, address, notes, showOnMap);
             }
 
             // Закрываем окно

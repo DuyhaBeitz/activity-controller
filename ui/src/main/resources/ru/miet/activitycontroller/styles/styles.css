@@ -493,6 +493,34 @@
     -fx-cursor: hand;
 }
 
+.chart-tooltip
+{
+    -fx-background-color: -bg-card;
+    -fx-text-fill: -text-primary;
+    -fx-border-color: -btn-secondary;
+    -fx-border-width: 1px;
+    -fx-border-radius: 5px;
+    -fx-background-radius: 5px;
+    -fx-padding: 0.45em 0.7em;
+    -fx-font-size: 0.95em;
+    -fx-font-weight: bold;
+}
+
+.chart-crosshair-line
+{
+    -fx-stroke: -text-primary;
+    -fx-stroke-width: 1px;
+    -fx-stroke-dash-array: 4 4;
+    -fx-opacity: 0.45;
+}
+
+.chart-hover-dot
+{
+    -fx-fill: -btn-secondary;
+    -fx-stroke: -bg-card;
+    -fx-stroke-width: 2px;
+}
+
 /* ЧИПЫ ТЕГОВ */
 .tag-chip
 {
@@ -523,4 +551,20 @@
 .tag-chip-system
 {
     -fx-border-color: -btn-secondary;
+}
+
+.details-tag-chip
+{
+    -fx-background-color: -btn-secondary;
+    -fx-text-fill: -text-on-dark;
+    -fx-background-radius: 14px;
+    -fx-padding: 0.3em 0.75em;
+    -fx-font-size: 0.9em;
+    -fx-font-weight: bold;
+    -fx-cursor: hand;
+}
+
+.details-tag-chip:hover
+{
+    -fx-background-color: -btn-danger;
 }

@@ -41,7 +41,7 @@
                 <TextField fx:id="addressField" promptText="Введите адрес" styleClass="styled-input" maxWidth="1.7976931348623157E308"/>
 
                 <Label text="Теги сервиса:" wrapText="true" styleClass="label-bold" />
-                <FlowPane fx:id="tagsFlowPane" hgap="8.0" vgap="8.0" maxWidth="1.7976931348623157E308" />
+                <FlowPane fx:id="tagsFlowPane" maxWidth="1.7976931348623157E308" />
 
                 <HBox spacing="8.0" alignment="CENTER_LEFT">
                     <TextField fx:id="newTagField"

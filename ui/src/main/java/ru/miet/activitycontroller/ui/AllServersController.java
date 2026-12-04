@@ -28,13 +28,19 @@ import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.shape.Circle;
 import ru.miet.activitycontroller.core.Database.ServerResult;
+import ru.miet.activitycontroller.core.AppSettings;
+import ru.miet.activitycontroller.core.ChartRange;
 import ru.miet.activitycontroller.core.PingHistory;
+import ru.miet.activitycontroller.core.SystemTag;
 import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.SeparatorMenuItem;
 import ru.miet.activitycontroller.core.Database.Tag;
@@ -49,6 +55,9 @@ import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.scene.chart.XYChart;
 import javafx.util.Duration;
+import javafx.scene.layout.StackPane;
+import javafx.scene.shape.Line;
+import javafx.geometry.Pos;
 
 public class AllServersController
 {
@@ -73,7 +82,10 @@ public class AllServersController
     @FXML private ScrollPane detailsScrollPane;
     @FXML private VBox detailsPanel;
     @FXML private Label detailsTitle;
+    @FXML private Label detailsAddress;
     @FXML private Label detailsStatus;
+    @FXML private FlowPane detailsTagsFlowPane;
+    @FXML private MenuButton addTagToServerBtn;
     @FXML private VBox notesBox;
     @FXML private Label notesLabel;
     @FXML private TextArea detailsNotes;
@@ -82,10 +94,10 @@ public class AllServersController
     @FXML private VBox chartSection;
     @FXML private ComboBox<PingMetric> metricComboBox;
     @FXML private ComboBox<String> yScaleComboBox;
-    @FXML private ToggleButton range15mBtn;
-    @FXML private ToggleButton range1hBtn;
-    @FXML private ToggleButton range24hBtn;
-    @FXML private ToggleButton range7dBtn;
+    @FXML private ToggleButton rangeBtn1;
+    @FXML private ToggleButton rangeBtn2;
+    @FXML private ToggleButton rangeBtn3;
+    @FXML private ToggleButton rangeBtn4;
     @FXML private Label avgStatLabel;
     @FXML private Label minStatLabel;
     @FXML private Label maxStatLabel;
@@ -94,6 +106,7 @@ public class AllServersController
     @FXML private NumberAxis xAxis;
     @FXML private NumberAxis yAxis;
     @FXML private Button liveModeBtn;
+    @FXML private StackPane chartWrapper;
 
     // Остальные поля
     private MapController mapController;
@@ -134,6 +147,10 @@ public class AllServersController
     private int tickerSecondsCounter = 0;
     private static final int MAX_CHART_POINTS = 400;
 
+    private Line crosshairLine;
+    private Circle hoverDot;
+    private Label hoverLabel;
+
     // ВСПОМОГАТЕЛЬНЫЙ КЛАСС СТАТИСТИКИ ДЛЯ ГРАФИКА
     private record ChartLoadResult(
         List<XYChart.Series<Number, Number>> seriesList,
@@ -171,6 +188,9 @@ public class AllServersController
         ObservableList<ServerResult> sharedList = mapController.getMasterServers();
         this.filteredServers = new FilteredList<>(sharedList, p -> true);
         this.sortedServers = new SortedList<>(filteredServers);
+
+        detailsTagsFlowPane.setHgap(LayoutScale.scaled(6.0));
+        detailsTagsFlowPane.setVgap(LayoutScale.scaled(6.0));
 
         // Слушатель изменения порядка при сортировке
         sortedServers.addListener((ListChangeListener<ServerResult>) change -> {
@@ -577,7 +597,10 @@ public class AllServersController
         detailsScrollPane.setVisible(true);
         detailsScrollPane.setManaged(true);
         detailsTitle.setText("Сервер: " + server.name());
+        detailsAddress.setText("Адрес: " + server.address());
         detailsStatus.setText("Текущий статус: " + UiUtilities.getStatusText(server.status()));
+
+        refreshServerDetailsTags(server);
 
         // Выводим заметки, если есть
         if (server.notes() != null && !server.notes().trim().isEmpty())
@@ -590,6 +613,88 @@ public class AllServersController
         {
             notesBox.setVisible(false);
             notesBox.setManaged(false);
+        }
+    }
+
+    private void refreshServerDetailsTags(ServerResult server)
+    {
+        if (mapController == null || mapController.getDatabase() == null) return;
+
+        detailsTagsFlowPane.getChildren().clear();
+        addTagToServerBtn.getItems().clear();
+
+        try
+        {
+            var db = mapController.getDatabase();
+            List<Tag> assignedTags = db.getTagsForServer(server.id());
+            List<Tag> allTags = db.getTags();
+
+            Set<Integer> assignedIds = new HashSet<>();
+            for (Tag t : assignedTags)
+            {
+                assignedIds.add(t.id());
+
+                // Создаём чип привязанного тега (клик по нему отвязывает тег)
+                Button chip = new Button(t.name() + "  ✕");
+                chip.getStyleClass().add("details-tag-chip");
+                chip.setOnAction(e -> toggleServerTag(server, t, false));
+                detailsTagsFlowPane.getChildren().add(chip);
+            }
+
+            if (assignedTags.isEmpty())
+            {
+                Label noTagsLabel = new Label("нет тегов");
+                noTagsLabel.getStyleClass().add("label-regular");
+                noTagsLabel.setOpacity(0.6);
+                detailsTagsFlowPane.getChildren().add(noTagsLabel);
+            }
+
+            // В выпадающее меню "+ Тег" добавляем только те теги, которых ещё нет у сервера
+            for (Tag tag : allTags)
+            {
+                if (!assignedIds.contains(tag.id()))
+                {
+                    MenuItem item = new MenuItem(tag.name());
+                    item.setOnAction(e -> toggleServerTag(server, tag, true));
+                    addTagToServerBtn.getItems().add(item);
+                }
+            }
+
+            addTagToServerBtn.setDisable(addTagToServerBtn.getItems().isEmpty());
+        }
+        catch (Exception e)
+        {
+            System.err.println("Ошибка загрузки тегов сервера: " + e.getMessage());
+        }
+    }
+
+    private void toggleServerTag(ServerResult server, Tag tag, boolean attach)
+    {
+        try
+        {
+            var db = mapController.getDatabase();
+            if (attach)
+            {
+                db.addTagToServer(server.id(), tag.id());
+            }
+            else
+            {
+                db.removeTagFromServer(server.id(), tag.id());
+            }
+
+            // Обновляем чипы на правой панели и кэш фильтров слева
+            refreshServerDetailsTags(server);
+            reloadTagFilterMenu();
+
+            // Если переключили системный тег SHOW_ON_MAP — синхронизируем карту и боковую панель
+            if (SystemTag.SHOW_ON_MAP.key().equals(tag.key()))
+            {
+                mapController.updateServerMapVisibility(server, attach);
+            }
+        }
+        catch (Exception e)
+        {
+            Viewer.showErrorAlert("Ошибка", "Не удалось обновить тег: " + e.getMessage());
         }
     }
 
@@ -658,15 +763,12 @@ public class AllServersController
 
         // Кнопки выбора промежутка времени
         ToggleGroup rangeGroup = new ToggleGroup();
-        range15mBtn.setToggleGroup(rangeGroup);
-        range1hBtn.setToggleGroup(rangeGroup);
-        range24hBtn.setToggleGroup(rangeGroup);
-        range7dBtn.setToggleGroup(rangeGroup);
+        rangeBtn1.setToggleGroup(rangeGroup);
+        rangeBtn2.setToggleGroup(rangeGroup);
+        rangeBtn3.setToggleGroup(rangeGroup);
+        rangeBtn4.setToggleGroup(rangeGroup);
         // При выборе изменяем масштаб по оси x
-        range15mBtn.setOnAction(e -> setChartWindow(TimeUnit.MINUTES.toMillis(15)));
-        range1hBtn.setOnAction(e -> setChartWindow(TimeUnit.HOURS.toMillis(1)));
-        range24hBtn.setOnAction(e -> setChartWindow(TimeUnit.HOURS.toMillis(24)));
-        range7dBtn.setOnAction(e -> setChartWindow(TimeUnit.DAYS.toMillis(7)));
+        applyConfiguredChartRanges();
 
         // Запрещаем снимать выделение со всех кнопок сразу (один период всегда активен)
         rangeGroup.selectedToggleProperty().addListener((obs, oldToggle, newToggle) -> {
@@ -684,6 +786,7 @@ public class AllServersController
         setupAxeX();
         setupYScaleControl();
         setupChartPanning();
+        setupChartTooltip();
 
         // Запускаем тикер
         startLiveAxisTicker();
@@ -771,12 +874,14 @@ public class AllServersController
 
         // Обработчик нажатия мыши при дальнейшем перетаскивании с зажатой
         activityChart.setOnMousePressed(e -> {
+            hideHoverOverlay();
             // Получаем текущую координату x
             lastMouseX = e.getX();
         });
 
         // Обработчик перетаскивания
         activityChart.setOnMouseDragged(e -> {
+            hideHoverOverlay();
             // Считаем сдвиг мыши
             double deltaX = e.getX() - lastMouseX;
             lastMouseX = e.getX();
@@ -822,9 +927,149 @@ public class AllServersController
         });
     }
 
+    private void setupChartTooltip()
+    {
+        // Вертикальная линия-указатель
+        crosshairLine = new Line();
+        crosshairLine.getStyleClass().add("chart-crosshair-line");
+        crosshairLine.setManaged(false);
+        crosshairLine.setMouseTransparent(true);
+        crosshairLine.setVisible(false);
+
+        // Одна общая точка-маркер, которая бегает по кривой
+        hoverDot = new Circle(LayoutScale.scaled(5.0));
+        hoverDot.getStyleClass().add("chart-hover-dot");
+        hoverDot.setManaged(false);
+        hoverDot.setMouseTransparent(true);
+        hoverDot.setVisible(false);
+
+        // Внутренняя плашка с текстом
+        hoverLabel = new Label();
+        hoverLabel.getStyleClass().add("chart-tooltip");
+        hoverLabel.setManaged(false);
+        hoverLabel.setMouseTransparent(true);
+        hoverLabel.setVisible(false);
+
+        chartWrapper.getChildren().addAll(crosshairLine, hoverDot, hoverLabel);
+
+        DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd.MM HH:mm:ss");
+        double offset = LayoutScale.scaled(12.0);
+
+        activityChart.setOnMouseMoved(e -> {
+            // Переводим X курсора в миллисекунды на оси X
+            double xInAxis = xAxis.sceneToLocal(e.getSceneX(), e.getSceneY()).getX();
+            Number xValue = xAxis.getValueForDisplay(xInAxis);
+
+            if (xValue == null)
+            {
+                hideHoverOverlay();
+                return;
+            }
+
+            long cursorMillis = xValue.longValue();
+            long visibleMin = (long) xAxis.getLowerBound();
+            long visibleMax = (long) xAxis.getUpperBound();
+
+            // Ищем ближайшую точку среди всех серий
+            XYChart.Data<Number, Number> nearest = null;
+            long minDiff = Long.MAX_VALUE;
+
+            for (var series : activityChart.getData())
+            {
+                for (var point : series.getData())
+                {
+                    long pointMillis = point.getXValue().longValue();
+
+                    // Игнорируем точки из буфера, которые находятся за пределами видимой области графика
+                    if (pointMillis < visibleMin || pointMillis > visibleMax)
+                    {
+                        continue;
+                    }
+
+                    long diff = Math.abs(pointMillis - cursorMillis);
+                    if (diff < minDiff)
+                    {
+                        minDiff = diff;
+                        nearest = point;
+                    }
+                }
+            }
+
+            if (nearest != null && minDiff <= currentWindowMillis * 0.03)
+            {
+                // Вычисляем точные экранные координаты найденной точки на осях
+                double displayX = xAxis.getDisplayPosition(nearest.getXValue());
+                double displayY = yAxis.getDisplayPosition(nearest.getYValue());
+
+                var pointInWrapper = chartWrapper.sceneToLocal(
+                        xAxis.localToScene(displayX, 0).getX(),
+                        yAxis.localToScene(0, displayY).getY()
+                );
+
+                // Границы области построения по вертикали для линии-визира
+                double plotTopY = chartWrapper.sceneToLocal(yAxis.localToScene(0, 0)).getY();
+                double plotBottomY = chartWrapper.sceneToLocal(yAxis.localToScene(0, yAxis.getHeight())).getY();
+
+                // Ставим вертикальную линию и точку строго на найденный узел графика
+                crosshairLine.setStartX(pointInWrapper.getX());
+                crosshairLine.setEndX(pointInWrapper.getX());
+                crosshairLine.setStartY(plotTopY);
+                crosshairLine.setEndY(plotBottomY);
+                crosshairLine.setVisible(true);
+
+                hoverDot.setCenterX(pointInWrapper.getX());
+                hoverDot.setCenterY(pointInWrapper.getY());
+                hoverDot.setVisible(true);
+
+                // Форматируем текст плашки
+                PingMetric metric = metricComboBox.getValue();
+                LocalDateTime time = LocalDateTime.ofInstant(
+                        Instant.ofEpochMilli(nearest.getXValue().longValue()),
+                        ZoneId.systemDefault()
+                );
+
+                String valStr = (metric == PingMetric.HTTP_CODE)
+                        ? String.format("%.0f", nearest.getYValue().doubleValue())
+                        : String.format(java.util.Locale.US, "%.3f %s",
+                                nearest.getYValue().doubleValue(),
+                                metric != null ? metric.getUnit() : "").trim();
+
+                hoverLabel.setText(time.format(fmt) + "  •  " + valStr);
+                hoverLabel.autosize();
+
+                // Позиционируем плашку рядом с курсором, не давая ей уйти за правый край графика
+                var cursorInWrapper = chartWrapper.sceneToLocal(e.getSceneX(), e.getSceneY());
+                double labelX = cursorInWrapper.getX() + offset;
+                if (labelX + hoverLabel.getWidth() > chartWrapper.getWidth())
+                {
+                    labelX = cursorInWrapper.getX() - hoverLabel.getWidth() - offset;
+                }
+                double labelY = Math.max(plotTopY, cursorInWrapper.getY() - hoverLabel.getHeight() - offset);
+
+                hoverLabel.relocate(labelX, labelY);
+                hoverLabel.setVisible(true);
+            }
+            else
+            {
+                hideHoverOverlay();
+            }
+        });
+
+        activityChart.setOnMouseExited(e -> hideHoverOverlay());
+    }
+
+    private void hideHoverOverlay()
+    {
+        if (crosshairLine != null) crosshairLine.setVisible(false);
+        if (hoverDot != null) hoverDot.setVisible(false);
+        if (hoverLabel != null) hoverLabel.setVisible(false);
+    }
+
     // 7. ГРАФИК: ЗАГРУЗКА И ОБНОВЛЕНИЕ ДАННЫХ
     private void loadChartDataAsync()
     {
+        hideHoverOverlay();
+
         if (selectedServerId == null)
         {
             return;
@@ -1160,5 +1405,23 @@ public class AllServersController
         }
 
         loadChartDataAsync();
+    }
+
+    public void applyConfiguredChartRanges()
+    {
+        List<ChartRange> ranges = AppSettings.getChartRanges();
+        ToggleButton[] buttons = { rangeBtn1, rangeBtn2, rangeBtn3, rangeBtn4 };
+
+        for (int i = 0; i < 4; i++)
+        {
+            ChartRange range = ranges.get(i);
+            ToggleButton btn = buttons[i];
+            btn.setText(range.getLabel());
+            btn.setOnAction(e -> setChartWindow(range.getMillis()));
+        }
+
+        // Активируем первый период по умолчанию, чтобы окно сразу соответствовало кнопке
+        buttons[0].setSelected(true);
+        setChartWindow(ranges.get(0).getMillis());
     }
 }

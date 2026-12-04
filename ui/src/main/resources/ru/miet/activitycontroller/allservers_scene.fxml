@@ -14,8 +14,10 @@
 <?import javafx.scene.chart.LineChart?>
 <?import javafx.scene.chart.NumberAxis?>
 <?import javafx.scene.control.ComboBox?>
+<?import javafx.scene.layout.FlowPane?>
 <?import javafx.scene.control.ToggleButton?>
 <?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.StackPane?>
 
 <BorderPane xmlns="http://javafx.com" 
             xmlns:fx="http://javafx.com" 
@@ -89,7 +91,22 @@
                 <content>
                     <VBox fx:id="detailsPanel" styleClass="card-panel" style="-fx-padding: 20;" spacing="15">
                         <Label fx:id="detailsTitle" text="Сервер: ..." styleClass="title-large" />
+                        <Label fx:id="detailsAddress" text="Адрес: ..." styleClass="label-regular" />
                         <Label fx:id="detailsStatus" text="Текущий статус: " styleClass="label-regular" />
+
+                        <!-- БЛОК ТЕГОВ СЕРВЕРА -->
+                        <HBox spacing="8" alignment="CENTER_LEFT">
+                            <Label text="Теги:" styleClass="label-bold" minWidth="-Infinity" />
+                            <FlowPane
+                                    fx:id="detailsTagsFlowPane"
+                                    alignment="CENTER_LEFT"
+                                    HBox.hgrow="ALWAYS"
+                                    prefWrapLength="0"/>
+                            <MenuButton fx:id="addTagToServerBtn"
+                                        text="+ Тег"
+                                        minWidth="-Infinity"
+                                        styleClass="filter-menu-btn" />
+                        </HBox>
 
                         <!-- БЛОК ГРАФИКА АКТИВНОСТИ -->
                         <VBox fx:id="chartSection" spacing="12" styleClass="chart-container">
@@ -112,10 +129,10 @@
                                         styleClass="live-btn" />
 
                                 <HBox spacing="4" styleClass="range-bar">
-                                    <ToggleButton fx:id="range15mBtn" text="15 мин" selected="true" styleClass="range-toggle" />
-                                    <ToggleButton fx:id="range1hBtn" text="1 час" styleClass="range-toggle" />
-                                    <ToggleButton fx:id="range24hBtn" text="24 часа" styleClass="range-toggle" />
-                                    <ToggleButton fx:id="range7dBtn" text="7 дней" styleClass="range-toggle" />
+                                    <ToggleButton fx:id="rangeBtn1" text="15 мин" selected="true" styleClass="range-toggle" />
+                                    <ToggleButton fx:id="rangeBtn2" text="1 час" styleClass="range-toggle" />
+                                    <ToggleButton fx:id="rangeBtn3" text="24 часа" styleClass="range-toggle" />
+                                    <ToggleButton fx:id="rangeBtn4" text="7 дней" styleClass="range-toggle" />
                                 </HBox>
                             </HBox>
 
@@ -140,18 +157,20 @@
                             </HBox>
 
                             <!-- Сам график -->
-                            <LineChart fx:id="activityChart"
-                                    animated="false"
-                                    createSymbols="false"
-                                    legendVisible="false"
-                                    styleClass="activity-chart">
-                                <xAxis>
-                                    <NumberAxis fx:id="xAxis" forceZeroInRange="false" autoRanging="true" />
-                                </xAxis>
-                                <yAxis>
-                                    <NumberAxis fx:id="yAxis" forceZeroInRange="true" autoRanging="true" />
-                                </yAxis>
-                            </LineChart>
+                            <StackPane fx:id="chartWrapper">
+                                <LineChart fx:id="activityChart"
+                                        animated="false"
+                                        createSymbols="false"
+                                        legendVisible="false"
+                                        styleClass="activity-chart">
+                                    <xAxis>
+                                        <NumberAxis fx:id="xAxis" forceZeroInRange="false" autoRanging="false" />
+                                    </xAxis>
+                                    <yAxis>
+                                        <NumberAxis fx:id="yAxis" forceZeroInRange="true" autoRanging="true" />
+                                    </yAxis>
+                                </LineChart>
+                            </StackPane>
                         </VBox>
                         
                         <VBox fx:id="notesBox" spacing="5" visible="false" managed="false">

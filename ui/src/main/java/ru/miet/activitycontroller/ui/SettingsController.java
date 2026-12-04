@@ -1,13 +1,19 @@
 package ru.miet.activitycontroller.ui;
 
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.stage.Stage;
 import ru.miet.activitycontroller.core.AppSettings;
+import ru.miet.activitycontroller.core.ChartRange;
 
 public class SettingsController
 {
@@ -17,9 +23,13 @@ public class SettingsController
     @FXML private ToggleButton themeSwitch;
     @FXML private Button saveButton;
     @FXML private TextField warningThresholdField;
+    @FXML private Label rangesTitleLabel;
+    @FXML private FlowPane rangesFlowPane;
 
     // Флаг темной темы
     private boolean initialDarkTheme;
+
+    private final Map<ToggleButton, ChartRange> rangeButtons = new LinkedHashMap<>();
 
     // ИНИЦИАЛИЗАЦИЯ
     @FXML
@@ -28,6 +38,7 @@ public class SettingsController
         initialDarkTheme = ThemeManager.isDarkTheme();
         themeSwitch.setSelected(initialDarkTheme);
         updateSwitchVisuals(initialDarkTheme);
+        initRangeSelector();
         warningThresholdField.setText(String.valueOf(AppSettings.getWarningThresholdSec()));
     }
 
@@ -59,6 +70,19 @@ public class SettingsController
             initialDarkTheme = selectedDark;
             AppSettings.setDarkTheme(selectedDark);
             ThemeManager.setDarkTheme(selectedDark);
+
+            // Сохраняем промежутки
+            List<ChartRange> selectedRanges = rangeButtons.entrySet().stream()
+            .filter(entry -> entry.getKey().isSelected())
+            .map(Map.Entry::getValue)
+            .toList();
+
+            if (selectedRanges.size() != 4)
+            {
+                throw new IllegalArgumentException("Необходимо выбрать ровно 4 временных промежутка для графика.");
+            }
+
+            AppSettings.setChartRanges(selectedRanges);
 
             // Сохраняем порог WARNING
             AppSettings.setWarningThresholdSec(threshold);
@@ -102,5 +126,45 @@ public class SettingsController
     {
         Stage stage = (Stage) switchThemeBox.getScene().getWindow();
         stage.close();
+    }
+
+    private void initRangeSelector()
+    {
+        rangesFlowPane.setHgap(LayoutScale.scaled(8.0));
+        rangesFlowPane.setVgap(LayoutScale.scaled(8.0));
+
+        List<ChartRange> activeRanges = AppSettings.getChartRanges();
+
+        for (ChartRange range : ChartRange.values())
+        {
+            ToggleButton chip = new ToggleButton(range.getLabel());
+            chip.getStyleClass().add("tag-chip");
+            chip.setSelected(activeRanges.contains(range));
+
+            chip.selectedProperty().addListener((obs, wasSelected, isSelected) -> {
+                updateRangeChipsState();
+            });
+
+            rangeButtons.put(chip, range);
+            rangesFlowPane.getChildren().add(chip);
+        }
+
+        updateRangeChipsState();
+    }
+
+    private void updateRangeChipsState()
+    {
+        long selectedCount = rangeButtons.keySet().stream().filter(ToggleButton::isSelected).count();
+        rangesTitleLabel.setText("Промежутки на графике (выбрано " + selectedCount + " из 4):");
+
+        // Если выбрано 4 — блокируем остальные, чтобы нельзя было выбрать лишний
+        boolean limitReached = selectedCount >= 4;
+        for (ToggleButton btn : rangeButtons.keySet())
+        {
+            if (!btn.isSelected())
+            {
+                btn.setDisable(limitReached);
+            }
+        }
     }
 }
