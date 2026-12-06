@@ -148,6 +148,54 @@ public class Database implements AutoCloseable {
         }
     }
 
+    public void setServerName(int id, String name) throws SQLException {
+        if (name == null) {
+            throw new IllegalArgumentException("Server name must not be null");
+        }
+        updateServerRow("UPDATE servers SET name = ? WHERE id = ?", id, pstmt -> pstmt.setString(1, name));
+    }
+
+    public void setServerLatitude(int id, float latitude) throws SQLException {
+        updateServerRow("UPDATE servers SET latitude = ? WHERE id = ?", id, pstmt -> pstmt.setFloat(1, latitude));
+    }
+
+    public void setServerLongitude(int id, float longitude) throws SQLException {
+        updateServerRow("UPDATE servers SET longitude = ? WHERE id = ?", id, pstmt -> pstmt.setFloat(1, longitude));
+    }
+
+    /** Updates latitude and longitude in a single statement. */
+    public void setServerLocation(int id, float latitude, float longitude) throws SQLException {
+        String sql = "UPDATE servers SET latitude = ?, longitude = ? WHERE id = ?";
+
+        try (var pstmt = connection.prepareStatement(sql)) {
+            pstmt.setFloat(1, latitude);
+            pstmt.setFloat(2, longitude);
+            pstmt.setInt(3, id);
+            pstmt.executeUpdate();
+        }
+    }
+
+    public void setServerAddress(int id, String address) throws SQLException {
+        if (address == null) {
+            throw new IllegalArgumentException("Server address must not be null");
+        }
+        updateServerRow("UPDATE servers SET address = ? WHERE id = ?", id, pstmt -> pstmt.setString(1, address));
+    }
+
+    @FunctionalInterface
+    private interface ValueBinder {
+        void bind(java.sql.PreparedStatement pstmt) throws SQLException;
+    }
+
+    /** Runs a single-column UPDATE where parameter 1 is the new value and parameter 2 is the server id. */
+    private void updateServerRow(String sql, int id, ValueBinder binder) throws SQLException {
+        try (var pstmt = connection.prepareStatement(sql)) {
+            binder.bind(pstmt);
+            pstmt.setInt(2, id);
+            pstmt.executeUpdate();
+        }
+    }
+
     public ServerResult getServer(int id) throws SQLException {
         var sql = "SELECT * FROM servers WHERE id = ?;";
         try (var stmt = connection.prepareStatement(sql)) {
