@@ -40,6 +40,7 @@ import ru.miet.activitycontroller.core.Database.ServerResult;
 import ru.miet.activitycontroller.core.AppSettings;
 import ru.miet.activitycontroller.core.ChartRange;
 import ru.miet.activitycontroller.core.PingHistory;
+import ru.miet.activitycontroller.core.ServerStatus;
 import ru.miet.activitycontroller.core.SystemTag;
 import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.SeparatorMenuItem;
@@ -84,11 +85,15 @@ public class AllServersController
     @FXML private Label detailsTitle;
     @FXML private Label detailsAddress;
     @FXML private Label detailsStatus;
+    @FXML private HBox detailsSwitchBox;
+    @FXML private ToggleButton detailsStatusSwitch;
     @FXML private FlowPane detailsTagsFlowPane;
     @FXML private MenuButton addTagToServerBtn;
     @FXML private VBox notesBox;
     @FXML private Label notesLabel;
     @FXML private TextArea detailsNotes;
+    @FXML private Button editServerButton;
+    @FXML private Button deleteServerButton;
 
     // График
     @FXML private VBox chartSection;
@@ -213,6 +218,17 @@ public class AllServersController
         backButton.setOnAction(e -> mapController.showMapView());
         addButton.setOnAction(e -> mapController.onAddServiceFromList());
         reverseSortButton.setOnAction(e -> toggleSortDirection());
+        editServerButton.setOnAction(e -> {
+            if (selectedServerId != null)
+            {
+                ServerResult current = currentServers.get(selectedServerId);
+                if (current != null)
+                {
+                    mapController.onEditServiceFromList(current);
+                }
+            }
+        });
+        deleteServerButton.setOnAction(e -> onDeleteSelectedServer());
 
         // Привязка обработчиков выбора сортировки
         sortByStatusItem.setOnAction(e -> selectSortMode(SortMode.STATUS, "По тяжести статуса"));
@@ -599,6 +615,7 @@ public class AllServersController
         detailsTitle.setText("Сервер: " + server.name());
         detailsAddress.setText("Адрес: " + server.address());
         detailsStatus.setText("Текущий статус: " + UiUtilities.getStatusText(server.status()));
+        updateDetailsSwitchState(server);
 
         refreshServerDetailsTags(server);
 
@@ -649,14 +666,27 @@ public class AllServersController
                 detailsTagsFlowPane.getChildren().add(noTagsLabel);
             }
 
+            boolean serverHasCoords = AddServiceController.hasValidCoordinates(server.latitude(), server.longitude());
+
             // В выпадающее меню "+ Тег" добавляем только те теги, которых ещё нет у сервера
             for (Tag tag : allTags)
             {
                 if (!assignedIds.contains(tag.id()))
                 {
-                    MenuItem item = new MenuItem(tag.name());
-                    item.setOnAction(e -> toggleServerTag(server, tag, true));
-                    addTagToServerBtn.getItems().add(item);
+                    boolean isMapTag = SystemTag.SHOW_ON_MAP.key().equals(tag.key());
+
+                    if (isMapTag && !serverHasCoords)
+                    {
+                        MenuItem disabledItem = new MenuItem(tag.name() + " (нет координат)");
+                        disabledItem.setDisable(true);
+                        addTagToServerBtn.getItems().add(disabledItem);
+                    }
+                    else
+                    {
+                        MenuItem item = new MenuItem(tag.name());
+                        item.setOnAction(e -> toggleServerTag(server, tag, true));
+                        addTagToServerBtn.getItems().add(item);
+                    }
                 }
             }
 
@@ -682,19 +712,121 @@ public class AllServersController
                 db.removeTagFromServer(server.id(), tag.id());
             }
 
-            // Обновляем чипы на правой панели и кэш фильтров слева
-            refreshServerDetailsTags(server);
+            // Берем актуальную версию сервера из кэша
+            ServerResult actualServer = currentServers.getOrDefault(server.id(), server);
+
+            // Если сняли тег HARDWARE_ANALYTICS, а сервер в этот момент был на контроле — сбрасываем в ERROR
+            if (!attach
+                    && SystemTag.HARDWARE_ANALYTICS.key().equals(tag.key())
+                    && actualServer.status() == ServerStatus.CONTROL)
+            {
+                db.updateServerStatus(actualServer.id(), ServerStatus.ERROR);
+                mapController.applyStatusToUi(actualServer.id(), ServerStatus.ERROR);
+
+                // Обновляем локальную ссылку и текст статуса на правой панели
+                actualServer = currentServers.getOrDefault(actualServer.id(), actualServer);
+                detailsStatus.setText("Текущий статус: " + UiUtilities.getStatusText(ServerStatus.ERROR));
+            }
+
+            // Обновляем чипы, свитч контроля на правой панели и кэш фильтров слева
+            refreshServerDetailsTags(actualServer);
+            updateDetailsSwitchState(actualServer);
             reloadTagFilterMenu();
 
             // Если переключили системный тег SHOW_ON_MAP — синхронизируем карту и боковую панель
             if (SystemTag.SHOW_ON_MAP.key().equals(tag.key()))
             {
-                mapController.updateServerMapVisibility(server, attach);
+                mapController.updateServerMapVisibility(actualServer, attach);
             }
         }
         catch (Exception e)
         {
             Viewer.showErrorAlert("Ошибка", "Не удалось обновить тег: " + e.getMessage());
+        }
+    }
+
+    private void updateDetailsSwitchState(ServerResult server)
+    {
+        if (mapController == null || mapController.getDatabase() == null || server == null) return;
+
+        boolean hasHardwareTag = false;
+        try
+        {
+            hasHardwareTag = mapController.getDatabase().hasTag(server.id(), SystemTag.HARDWARE_ANALYTICS);
+        }
+        catch (Exception e)
+        {
+            System.err.println("Ошибка проверки тега: " + e.getMessage());
+        }
+
+        boolean showSwitch = hasHardwareTag && (server.status() == ServerStatus.ERROR || server.status() == ServerStatus.CONTROL);
+        detailsSwitchBox.setVisible(showSwitch);
+        detailsSwitchBox.setManaged(showSwitch);
+
+        if (showSwitch)
+        {
+            detailsStatusSwitch.setSelected(server.status() == ServerStatus.CONTROL);
+            UiUtilities.applySwitchStyle(detailsStatusSwitch, server.status());
+        }
+    }
+
+    public void onServerEdited(ServerResult updated)
+    {
+        ServerRowView rowView = serverRowsById.get(updated.id());
+        if (rowView != null)
+        {
+            rowView.nameLabel.setText(updated.name());
+        }
+        if (selectedServerId != null && selectedServerId == updated.id())
+        {
+            showServerDetails(updated);
+        }
+        reloadTagFilterMenu();
+    }
+
+    private void onDeleteSelectedServer()
+    {
+        if (selectedServerId == null || mapController == null || mapController.getDatabase() == null)
+        {
+            return;
+        }
+
+        int targetId = selectedServerId;
+        try
+        {
+            mapController.getDatabase().removeServer(targetId);
+            mapController.onServerDeleted(targetId);
+        }
+        catch (Exception e)
+        {
+            Viewer.showErrorAlert("Ошибка удаления", "Не удалось удалить сервис:\n" + e.getMessage());
+        }
+    }
+    
+    @FXML
+    private void onDetailsSwitchToggled()
+    {
+        if (selectedServerId == null || mapController == null || mapController.getDatabase() == null) return;
+
+        ServerResult current = currentServers.get(selectedServerId);
+        if (current == null) return;
+
+        ServerStatus target = detailsStatusSwitch.isSelected() ? ServerStatus.CONTROL : ServerStatus.ERROR;
+
+        try
+        {
+            mapController.getDatabase().updateServerStatus(current.id(), target);
+            UiUtilities.applySwitchStyle(detailsStatusSwitch, target);
+            detailsStatus.setText("Текущий статус: " + UiUtilities.getStatusText(target));
+
+            // Обновляем статус в MapController (это автоматически обновит карту, masterServers и список слева)
+            mapController.applyStatusToUi(current.id(), target);
+        }
+        catch (Exception e)
+        {
+            Viewer.showErrorAlert("Ошибка изменения статуса", e.getMessage());
+            detailsStatusSwitch.setSelected(current.status() == ServerStatus.CONTROL);
+            UiUtilities.applySwitchStyle(detailsStatusSwitch, current.status());
         }
     }
 

@@ -18,6 +18,7 @@ import ru.miet.activitycontroller.core.Database.ServerResult;
 import ru.miet.activitycontroller.core.ServerStatus;
 import javafx.scene.layout.Region;
 import javafx.concurrent.Task;
+import ru.miet.activitycontroller.core.SystemTag;
 
 public class ServerDetailsController
 {
@@ -81,7 +82,16 @@ public class ServerDetailsController
             statusLabel.setText("Текущий статус: " + UiUtilities.getStatusText(server.status()));
 
             // Показываем свич контроля при необходимости
-            boolean showSwitch = server.status() == ServerStatus.ERROR || server.status() == ServerStatus.CONTROL;
+            boolean hasHardwareTag = false;
+            try
+            {
+                hasHardwareTag = database.hasTag(server.id(), SystemTag.HARDWARE_ANALYTICS);
+            }
+            catch (Exception e)
+            {
+                System.err.println("Ошибка проверки тега HARDWARE_ANALYTICS: " + e.getMessage());
+            }
+            boolean showSwitch = hasHardwareTag && (server.status() == ServerStatus.ERROR || server.status() == ServerStatus.CONTROL);
             switchBox.setVisible(showSwitch);
             switchBox.setManaged(showSwitch);
 
@@ -139,12 +149,22 @@ public class ServerDetailsController
             this.server = fresh;
             statusLabel.setText("Текущий статус: " + UiUtilities.getStatusText(fresh.status()));
 
+            boolean hasHardwareTag = false;
+            try
+            {
+                hasHardwareTag = database.hasTag(fresh.id(), SystemTag.HARDWARE_ANALYTICS);
+            }
+            catch (Exception ignored) {}
+
+            boolean showSwitch = hasHardwareTag && (fresh.status() == ServerStatus.ERROR || fresh.status() == ServerStatus.CONTROL);
+            switchBox.setVisible(showSwitch);
+            switchBox.setManaged(showSwitch);
+
             if (statusSwitch != null && statusSwitch.isVisible())
             {
                 statusSwitch.setSelected(fresh.status() == ServerStatus.CONTROL);
-                UiUtilities.applySwitchStyle(statusSwitch, fresh.status() == ServerStatus.CONTROL ? ServerStatus.CONTROL : ServerStatus.ERROR);
+                UiUtilities.applySwitchStyle(statusSwitch, fresh.status());
             }
-
         }
     }
 

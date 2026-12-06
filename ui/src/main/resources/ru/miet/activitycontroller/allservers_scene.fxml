@@ -90,9 +90,38 @@
                         fx:id="detailsScrollPane">
                 <content>
                     <VBox fx:id="detailsPanel" styleClass="card-panel" style="-fx-padding: 20;" spacing="15">
-                        <Label fx:id="detailsTitle" text="Сервер: ..." styleClass="title-large" />
+                        <HBox spacing="10" alignment="CENTER_LEFT">
+                            <Label fx:id="detailsTitle" text="Сервер: ..." styleClass="title-large" />
+                            <Region HBox.hgrow="ALWAYS" />
+                            <Button fx:id="editServerButton"
+                                    text="Изменить"
+                                    minWidth="-Infinity"
+                                    styleClass="btn-secondary" />
+                            <Button fx:id="deleteServerButton"
+                                    text="Удалить"
+                                    minWidth="-Infinity"
+                                    styleClass="btn-danger" />
+                        </HBox>
                         <Label fx:id="detailsAddress" text="Адрес: ..." styleClass="label-regular" />
                         <Label fx:id="detailsStatus" text="Текущий статус: " styleClass="label-regular" />
+
+                        <!-- Свитч контроля (появляется при ERROR/CONTROL и теге HARDWARE_ANALYTICS) -->
+                        <HBox fx:id="detailsSwitchBox"
+                            spacing="15.0"
+                            alignment="CENTER_LEFT"
+                            maxWidth="1.7976931348623157E308"
+                            visible="false"
+                            managed="false">
+                            <children>
+                                <Label text="Взять сервис на контроль:"
+                                    wrapText="true"
+                                    styleClass="label-bold"/>
+                                <ToggleButton fx:id="detailsStatusSwitch"
+                                            text="ВЫКЛ"
+                                            minWidth="-Infinity"
+                                            onAction="#onDetailsSwitchToggled"/>
+                            </children>
+                        </HBox>
 
                         <!-- БЛОК ТЕГОВ СЕРВЕРА -->
                         <HBox spacing="8" alignment="CENTER_LEFT">

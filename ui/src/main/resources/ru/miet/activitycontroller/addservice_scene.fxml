@@ -8,8 +8,10 @@
 <?import javafx.scene.layout.FlowPane?>
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.VBox?>
+<?import javafx.scene.layout.Region?>
 
 <ScrollPane fitToWidth="true"
+            fitToHeight="true"
             styleClass="transparent-scroll, app-bg"
             vbarPolicy="NEVER"
             xmlns="http://javafx.com" 
@@ -26,16 +28,20 @@
                 <Label text="Введите название сервиса:" wrapText="true" styleClass="label-bold" />
                 <TextField fx:id="nameField" promptText="Введите название" styleClass="styled-input" maxWidth="1.7976931348623157E308"/>
 
-                <Label text="Введите широту расположения сервиса:" wrapText="true" styleClass="label-bold" />
-                <TextField fx:id="latField" promptText="Введите широту" styleClass="styled-input" maxWidth="1.7976931348623157E308"/>
+                <VBox fx:id="coordinatesBox" spacing="10.0">
+                    <children>
+                        <Label text="Введите широту расположения сервиса:" wrapText="true" styleClass="label-bold" />
+                        <TextField fx:id="latField" promptText="Введите широту" styleClass="styled-input" maxWidth="1.7976931348623157E308"/>
 
-                <Label text="Введите долготу расположения сервиса:" wrapText="true" styleClass="label-bold" />
-                <TextField fx:id="lngField" promptText="Введите долготу" styleClass="styled-input" maxWidth="1.7976931348623157E308"/>
+                        <Label text="Введите долготу расположения сервиса:" wrapText="true" styleClass="label-bold" />
+                        <TextField fx:id="lngField" promptText="Введите долготу" styleClass="styled-input" maxWidth="1.7976931348623157E308"/>
 
-                <Button text="Выбрать точку на карте"
-                        onAction="#onSelectOnMapClick"
-                        styleClass="btn-secondary"
-                        maxWidth="1.7976931348623157E308"/>
+                        <Button text="Выбрать точку на карте"
+                                onAction="#onSelectOnMapClick"
+                                styleClass="btn-secondary"
+                                maxWidth="1.7976931348623157E308"/>
+                    </children>
+                </VBox>
 
                 <Label text="Введите адрес сервера:" wrapText="true" styleClass="label-bold" />
                 <TextField fx:id="addressField" promptText="Введите адрес" styleClass="styled-input" maxWidth="1.7976931348623157E308"/>
@@ -57,9 +63,9 @@
                 <Label text="Добавить заметку:" wrapText="true" styleClass="label-bold" />
                 <TextArea fx:id="notesArea" promptText="Введите текст..." wrapText="true" prefRowCount="4" styleClass="styled-textarea" />
 
-                <VBox minHeight="15.0" />
+                <Region VBox.vgrow="ALWAYS" />
 
-                <Button fx:id="safeButton"
+                <Button fx:id="saveButton"
                         onAction="#onSaveClick"
                         text="Добавить"
                         styleClass="btn-primary"

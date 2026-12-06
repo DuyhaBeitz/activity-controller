@@ -94,7 +94,7 @@ public class MapController
     1. Инициализация
     2. Загрузка данных из БД
     3. Навигация между страницами
-    4. Добавление сервиса
+    4. Добавление и обновление сервиса
     5. Добавление / Обновление маркеров
     6. Боковая панель и модалка информации
     7. Мониторинг
@@ -253,7 +253,7 @@ public class MapController
         });
     }
 
-    // 4. ДОБАВЛЕНИЕ СЕРВИСА
+    // 4. ДОБАВЛЕНИЕ И ОБНОВЛЕНИЕ СЕРВИСА
     @FXML 
     public void onAddServiceButton()
     {
@@ -298,6 +298,66 @@ public class MapController
         }
     }
 
+    public void onEditServiceFromList(ServerResult server)
+    {
+        try
+        {
+            FXMLLoader loader = new FXMLLoader(getClass().getResource("/ru/miet/activitycontroller/addservice_scene.fxml"));
+            Parent root = loader.load();
+
+            AddServiceController controller = loader.getController();
+            this.activeDialogController = controller;
+            controller.setDependencies(database, this);
+            controller.setOpenedFromList(true);
+            controller.setEditingServer(server);
+
+            Stage modalStage = new Stage();
+            modalStage.initModality(Modality.APPLICATION_MODAL);
+            modalStage.setTitle("Редактирование сервиса");
+            modalStage.setResizable(false);
+
+            Scene dialogScene = new Scene(root, LayoutScale.scaled(500.0), LayoutScale.scaled(700.0));
+            ThemeManager.applyToScene(dialogScene);
+            modalStage.setScene(dialogScene);
+            modalStage.showAndWait();
+        }
+        catch (Exception e)
+        {
+            Viewer.showErrorAlert("Ошибка", "Не удалось открыть окно редактирования:\n" + e.getMessage());
+        }
+    }
+    
+    public void onServerUpdated(ServerResult updated, boolean showOnMap)
+    {
+        serversById.put(updated.id(), updated);
+        upsertServerInMasterList(updated);
+
+        // Обновляем название в строке боковой панели, если она там есть
+        ServerRowView rowView = serverRowsById.get(updated.id());
+        if (rowView != null)
+        {
+            rowView.nameLabel.setText(updated.name());
+            UiUtilities.updateCircleColor(rowView.statusIndicator, updated.status());
+            rowView.currentStatus = updated.status();
+        }
+
+        // Пересоздаём маркер на карте (так как могли измениться координаты, имя или флаг showOnMap)
+        if (webEngine.getLoadWorker().getState() == Worker.State.SUCCEEDED)
+        {
+            webEngine.executeScript(String.format(
+                "if(markersMap[%d]) { markerClusterGroup.removeLayer(markersMap[%d]); delete markersMap[%d]; }",
+                updated.id(), updated.id(), updated.id()
+            ));
+        }
+        updateServerMapVisibility(updated, showOnMap);
+
+        // Обновляем правую панель на второй странице
+        if (allServersController != null)
+        {
+            allServersController.onServerEdited(updated);
+        }
+    }
+
     // Выбор точки на карте
     public void prepareForMapSelection(boolean fromList)
     {
@@ -338,7 +398,8 @@ public class MapController
         {
             try
             {
-                boolean showOnMap = database.hasTag(server.id(), SystemTag.SHOW_ON_MAP);
+                boolean showOnMap = database.hasTag(server.id(), SystemTag.SHOW_ON_MAP)
+                    && AddServiceController.hasValidCoordinates(server.latitude(), server.longitude());
 
                 String jsCommand = String.format(java.util.Locale.US,
                     "addServiceMarker(%d, %.6f, %.6f, '%s', '%s', '%s', '%s')",
@@ -369,7 +430,8 @@ public class MapController
 
     public void addNewMarkerDirectly(int id, float lat, float lng, String name, String status, String address, String notes, boolean showOnMap)
     {
-        if (showOnMap && webEngine.getLoadWorker().getState() == Worker.State.SUCCEEDED)
+        boolean canShowOnMap = showOnMap && AddServiceController.hasValidCoordinates(lat, lng);
+        if (canShowOnMap && webEngine.getLoadWorker().getState() == Worker.State.SUCCEEDED)
         {
             String jsCommand = String.format(java.util.Locale.US,
             "addServiceMarker(%d, %.6f, %.6f, '%s', '%s', '%s', '%s')",
@@ -388,7 +450,7 @@ public class MapController
             try
             {
                 ServerResult server = new ServerResult(id, name, lat, lng, ServerStatus.valueOf(status), address, notes);
-                if (showOnMap)
+                if (canShowOnMap)
                 {
                     createServerRow(server);
                 }
@@ -625,7 +687,8 @@ public class MapController
 
                 if (isNewServer)
                 {
-                    boolean showOnMap = database.hasTag(fresh.id(), SystemTag.SHOW_ON_MAP);
+                    boolean showOnMap = database.hasTag(fresh.id(), SystemTag.SHOW_ON_MAP)
+                        && AddServiceController.hasValidCoordinates(fresh.latitude(), fresh.longitude());
 
                     if (showOnMap)
                     {
@@ -675,6 +738,8 @@ public class MapController
     {
         if (showOnMap)
         {
+            if (!AddServiceController.hasValidCoordinates(server.latitude(), server.longitude())) return;
+
             if (!serverRowsById.containsKey(server.id()))
             {
                 createServerRow(server);
