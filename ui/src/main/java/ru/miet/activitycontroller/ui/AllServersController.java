@@ -28,7 +28,6 @@ import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
-import javafx.scene.control.Tooltip;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
@@ -42,7 +41,6 @@ import ru.miet.activitycontroller.core.ChartRange;
 import ru.miet.activitycontroller.core.PingHistory;
 import ru.miet.activitycontroller.core.ServerStatus;
 import ru.miet.activitycontroller.core.SystemTag;
-import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.SeparatorMenuItem;
 import ru.miet.activitycontroller.core.Database.Tag;
 import java.util.HashSet;
@@ -56,9 +54,7 @@ import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.scene.chart.XYChart;
 import javafx.util.Duration;
-import javafx.scene.layout.StackPane;
 import javafx.scene.shape.Line;
-import javafx.geometry.Pos;
 
 public class AllServersController
 {
@@ -142,7 +138,9 @@ public class AllServersController
     private SortMode currentSortMode = SortMode.NONE;
     private boolean isSortReversed = false;
     private boolean isResponseTimeSortActive = false;
+    private boolean isStabilitySortActive = false;
     private final Map<Integer, Double> avgResponseCache = new ConcurrentHashMap<>();
+    private final Map<Integer, Double> stabilityCache = new ConcurrentHashMap<>();
 
     // График
     private boolean isLiveFollow = true;
@@ -155,6 +153,8 @@ public class AllServersController
     private Line crosshairLine;
     private Circle hoverDot;
     private Label hoverLabel;
+    private Line warningThresholdLine;
+    private Label warningThresholdLabel;
 
     // ВСПОМОГАТЕЛЬНЫЙ КЛАСС СТАТИСТИКИ ДЛЯ ГРАФИКА
     private record ChartLoadResult(
@@ -212,6 +212,10 @@ public class AllServersController
             {
                 refreshResponseTimeCacheAsync();
             }
+            if (isStabilitySortActive)
+            {
+                refreshStabilityCacheAsync();
+            }
         });
 
         // Привязка обработчиков нажатий
@@ -256,6 +260,7 @@ public class AllServersController
         sortButton.setText(buttonTitle);
 
         isResponseTimeSortActive = (mode == SortMode.RESPONSE_TIME || mode == SortMode.SMART);
+        isStabilitySortActive = (mode == SortMode.STABILITY);
 
         // Применяем сортировку
         applyCurrentSort();
@@ -344,7 +349,16 @@ public class AllServersController
 
     private void activateStabilitySort()
     {
-        // TODO: реализовать сортировку по стабильности (% успешных пингов)
+        isStabilitySortActive = true;
+
+        // По умолчанию (▼): сначала самые проблемные (низкий аптайм), серверы без истории (-1.0) — в самом низу
+        Comparator<ServerResult> comp = Comparator.comparingDouble((ServerResult s) -> {
+            double uptime = stabilityCache.getOrDefault(s.id(), -1.0);
+            return uptime < 0 ? Double.MAX_VALUE : uptime;
+        });
+
+        sortedServers.setComparator(isSortReversed ? comp.reversed() : comp);
+        refreshStabilityCacheAsync();
     }
 
     private int getStatusWeight(ServerResult server)
@@ -386,6 +400,40 @@ public class AllServersController
 
             // Принудительно заставляем SortedList пересчитать порядок по обновлённому кэшу
             if (isResponseTimeSortActive)
+            {
+                var currentComp = sortedServers.getComparator();
+                sortedServers.setComparator(null);
+                sortedServers.setComparator(currentComp);
+            }
+        });
+
+        new Thread(task).start();
+    }
+
+    private void refreshStabilityCacheAsync()
+    {
+        List<ServerResult> snapshot = List.copyOf(mapController.getMasterServers());
+
+        Task<Map<Integer, Double>> task = new Task<>()
+        {
+            @Override
+            protected Map<Integer, Double> call() throws Exception
+            {
+                Map<Integer, Double> freshUptimes = new HashMap<>();
+                for (ServerResult s : snapshot)
+                {
+                    Double uptime = PingHistory.Uptime(s.id(), 50);
+                    freshUptimes.put(s.id(), uptime != null ? uptime : -1.0);
+                }
+                return freshUptimes;
+            }
+        };
+
+        task.setOnSucceeded(e -> {
+            stabilityCache.clear();
+            stabilityCache.putAll(task.getValue());
+
+            if (isStabilitySortActive)
             {
                 var currentComp = sortedServers.getComparator();
                 sortedServers.setComparator(null);
@@ -596,6 +644,9 @@ public class AllServersController
         // Вместо кнопки вся строка кликабельна
         serverRow.setOnMouseClicked(e -> {
             selectedServerId = server.id();
+            if (warningThresholdLine != null) warningThresholdLine.setVisible(false);
+            if (warningThresholdLabel != null) warningThresholdLabel.setVisible(false);
+
             ServerResult current = currentServers.getOrDefault(server.id(), server);
             showServerDetails(current);
             snapToLive();
@@ -919,6 +970,7 @@ public class AllServersController
         setupYScaleControl();
         setupChartPanning();
         setupChartTooltip();
+        setupWarningThresholdOverlay();
 
         // Запускаем тикер
         startLiveAxisTicker();
@@ -991,6 +1043,7 @@ public class AllServersController
                 yAxis.setUpperBound(maxVal);
                 yAxis.setTickUnit(maxVal / 5.0);
             }
+            updateWarningThresholdLine();
         });
     }
 
@@ -1190,6 +1243,32 @@ public class AllServersController
         activityChart.setOnMouseExited(e -> hideHoverOverlay());
     }
 
+    private void setupWarningThresholdOverlay()
+    {
+        warningThresholdLine = new Line();
+        warningThresholdLine.getStyleClass().add("chart-threshold-line");
+        warningThresholdLine.setManaged(false);
+        warningThresholdLine.setMouseTransparent(true);
+        warningThresholdLine.setVisible(false);
+
+        warningThresholdLabel = new Label();
+        warningThresholdLabel.getStyleClass().add("chart-threshold-label");
+        warningThresholdLabel.setManaged(false);
+        warningThresholdLabel.setMouseTransparent(true);
+        warningThresholdLabel.setVisible(false);
+
+        chartWrapper.getChildren().addAll(warningThresholdLine, warningThresholdLabel);
+
+        // Автоматически пересчитываем позицию при изменении высоты/ширины осей или границ шкалы Y
+        yAxis.lowerBoundProperty().addListener((obs, o, n) -> updateWarningThresholdLine());
+        yAxis.upperBoundProperty().addListener((obs, o, n) -> updateWarningThresholdLine());
+        yAxis.heightProperty().addListener((obs, o, n) -> updateWarningThresholdLine());
+        xAxis.widthProperty().addListener((obs, o, n) -> updateWarningThresholdLine());
+        yAxis.needsLayoutProperty().addListener((obs, o, n) -> {
+            if (!n) updateWarningThresholdLine(); // Срабатывает ровно в момент завершения расчёта оси
+        });
+    }
+
     private void hideHoverOverlay()
     {
         if (crosshairLine != null) crosshairLine.setVisible(false);
@@ -1197,6 +1276,53 @@ public class AllServersController
         if (hoverLabel != null) hoverLabel.setVisible(false);
     }
 
+    public void updateWarningThresholdLine()
+    {
+        if (warningThresholdLine == null || warningThresholdLabel == null) return;
+
+        PingMetric metric = metricComboBox.getValue();
+        // Порог имеет смысл только для временных метрик (в секундах)
+        boolean isTimeMetric = metric != null
+                && metric != PingMetric.DOWNLOAD_SPEED
+                && metric != PingMetric.HTTP_CODE;
+
+        if (!isTimeMetric || !detailsScrollPane.isVisible() || yAxis.getHeight() <= 0 || xAxis.getWidth() <= 0)
+        {
+            warningThresholdLine.setVisible(false);
+            warningThresholdLabel.setVisible(false);
+            return;
+        }
+
+        double threshold = AppSettings.getWarningThresholdSec();
+
+        // Если линия порога находится выше потолка или ниже дна оси Y — прячем её, чтобы не вылезала за график
+        if (threshold < yAxis.getLowerBound() || threshold > yAxis.getUpperBound())
+        {
+            warningThresholdLine.setVisible(false);
+            warningThresholdLabel.setVisible(false);
+            return;
+        }
+
+        double displayY = yAxis.getDisplayPosition(threshold);
+        double yInWrapper = chartWrapper.sceneToLocal(yAxis.localToScene(0, displayY)).getY();
+        double leftX = chartWrapper.sceneToLocal(xAxis.localToScene(0, 0)).getX();
+        double rightX = chartWrapper.sceneToLocal(xAxis.localToScene(xAxis.getWidth(), 0)).getX();
+
+        warningThresholdLine.setStartX(leftX);
+        warningThresholdLine.setEndX(rightX);
+        warningThresholdLine.setStartY(yInWrapper);
+        warningThresholdLine.setEndY(yInWrapper);
+        warningThresholdLine.setVisible(true);
+
+        warningThresholdLabel.setText(String.format(java.util.Locale.US, "WARNING: %.2f с", threshold));
+        warningThresholdLabel.autosize();
+
+        double pad = LayoutScale.scaled(6.0);
+        double labelY = Math.max(0, yInWrapper - warningThresholdLabel.getHeight() - LayoutScale.scaled(3.0));
+        warningThresholdLabel.relocate(leftX + pad, labelY);
+        warningThresholdLabel.setVisible(true);
+    }
+    
     // 7. ГРАФИК: ЗАГРУЗКА И ОБНОВЛЕНИЕ ДАННЫХ
     private void loadChartDataAsync()
     {
@@ -1245,43 +1371,29 @@ public class AllServersController
                 double sum = 0.0;
                 double min = Double.MAX_VALUE;
                 double max = -Double.MAX_VALUE;
-                int successCount = 0;
-                int visibleCount = 0;
+                List<PingHistory.HistoryEntry> visibleEntries = new java.util.ArrayList<>();
 
                 for (PingHistory.HistoryEntry entry : allFetched)
                 {
-                    // Для каждого пинга из промежутка получаем время, когда он прошел
                     long tsMillis = entry.timestamp().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
-                    
-                    // Если пинг прошел вне видимого промежутка - не обращаем внимания и пропускаем
                     if (tsMillis < visibleLower || tsMillis > visibleUpper)
                     {
                         continue;
                     }
 
-                    // Получаем результат пинга
-                    var ping = entry.ping();
+                    visibleEntries.add(entry);
 
-                    // Если пинг удачный - запоминаем для статистики
-                    if (ping.httpCode() >= 200 && ping.httpCode() < 400)
-                    {
-                        successCount++;
-                    }
-
-                    // Получаем значение в зависимости от выбранной метрики
-                    double val = selectedMetric.extract(ping);
-                    // Пересчитываем сумму, минимальное и максимальное
+                    double val = selectedMetric.extract(entry.ping());
                     sum += val;
                     if (val < min) min = val;
                     if (val > max) max = val;
-                    visibleCount++;
                 }
 
-                // Пройдя по всем пингам, фиксируем статистику
+                int visibleCount = visibleEntries.size();
                 Double avg = visibleCount > 0 ? sum / visibleCount : null;
                 Double minVal = visibleCount > 0 ? min : null;
                 Double maxVal = visibleCount > 0 ? max : null;
-                Double uptime = visibleCount > 0 ? (successCount * 100.0) / visibleCount : null;
+                Double uptime = PingHistory.Uptime(visibleEntries);
 
                 // Собираем список серий для построения
                 List<XYChart.Series<Number, Number>> seriesList = buildSeriesWithGaps(allFetched, selectedMetric);
@@ -1305,6 +1417,7 @@ public class AllServersController
 
             // Обновляем статистику
             updateStatCards(res, selectedMetric);
+            updateWarningThresholdLine();
         });
 
         task.setOnFailed(e -> {

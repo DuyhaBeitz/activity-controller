@@ -806,6 +806,7 @@ public class MapController
             if (allServersController != null)
             {
                 allServersController.applyConfiguredChartRanges();
+                allServersController.updateWarningThresholdLine();
             }
         }
         catch (Exception e)

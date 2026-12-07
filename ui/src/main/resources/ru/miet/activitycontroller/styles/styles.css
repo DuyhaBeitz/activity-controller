@@ -521,6 +521,27 @@
     -fx-stroke-width: 2px;
 }
 
+.chart-threshold-line
+{
+    -fx-stroke: #f1c40f;
+    -fx-stroke-width: 1.5px;
+    -fx-stroke-dash-array: 6 4;
+    -fx-opacity: 0.85;
+}
+
+.chart-threshold-label
+{
+    -fx-background-color: -bg-card;
+    -fx-text-fill: #f1c40f;
+    -fx-border-color: #f1c40f;
+    -fx-border-width: 1px;
+    -fx-border-radius: 4px;
+    -fx-background-radius: 4px;
+    -fx-padding: 0.15em 0.45em;
+    -fx-font-size: 0.8em;
+    -fx-font-weight: bold;
+}
+
 /* ЧИПЫ ТЕГОВ */
 .tag-chip
 {
