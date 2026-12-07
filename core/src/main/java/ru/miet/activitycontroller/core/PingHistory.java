@@ -95,6 +95,39 @@ public class PingHistory {
         return sum / latest.size();
     }
 
+    /**
+     * Uptime in percent (0..100) over the given entries: the share of pings with an HTTP code in [200, 400).
+     * Returns null if the list is empty (no data, so uptime is undefined).
+     */
+    public static Double Uptime(List<HistoryEntry> entries) {
+        if (entries == null || entries.isEmpty()) {
+            return null;
+        }
+
+        int successCount = 0;
+        for (HistoryEntry entry : entries) {
+            if (IsSuccessful(entry.ping())) {
+                successCount++;
+            }
+        }
+        return (successCount * 100.0) / entries.size();
+    }
+
+    /** Uptime in percent for the period [from, to). Returns null if there are no pings in it. */
+    public static Double Uptime(int id, LocalDateTime from, LocalDateTime to) throws IOException {
+        return Uptime(GetBetween(id, from, to));
+    }
+
+    /** Uptime in percent for the last {@code period} up to now. Returns null if there are no pings in it. */
+    public static Double Uptime(int id, Duration period) throws IOException {
+        return Uptime(GetSince(id, period));
+    }
+
+    /** Uptime in percent over the last {@code count} pings. Returns null if there are none. */
+    public static Double Uptime(int id, int count) throws IOException {
+        return Uptime(GetLastN(id, count));
+    }
+
     public static List<Database.ServerResult> GetSortedServersByAvgResponseTime(Database database, int count) throws IOException {
         try {
             List<Database.ServerResult> res = database.getServers();
@@ -117,6 +150,10 @@ public class PingHistory {
     }
 
     // Internals
+
+    private static boolean IsSuccessful(Pinger.PingResult ping) {
+        return ping.httpCode() >= 200 && ping.httpCode() < 400;
+    }
 
     private static Path HistoryFile(int id) {
         return Paths.get(DATA_DIR, String.valueOf(id), HISTORY_FILE_NAME);
