@@ -18,6 +18,7 @@
 <?import javafx.scene.control.ToggleButton?>
 <?import javafx.scene.layout.Region?>
 <?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.shape.Circle?>
 
 <BorderPane xmlns="http://javafx.com" 
             xmlns:fx="http://javafx.com" 
@@ -38,6 +39,31 @@
             <VBox minWidth="320" spacing="10" style="-fx-padding: 15;">
                 <Label fx:id="mainLabel" text="Все серверы" styleClass="title-large"/>
 
+                <!-- СВОДНЫЙ БЕЙДЖ-БАР СТАТУСОВ -->
+                <HBox fx:id="statusSummaryBar" spacing="12" alignment="CENTER_LEFT" styleClass="status-summary-bar">
+                    <Label fx:id="totalCountLabel" text="Всего: 0" styleClass="summary-count-label" />
+                    <Region HBox.hgrow="ALWAYS" />
+
+                    <HBox spacing="4" alignment="CENTER_LEFT">
+                        <Region styleClass="summary-dot, summary-dot-ok" />
+                        <Label fx:id="okCountLabel" text="0" styleClass="summary-count-label" />
+                    </HBox>
+
+                    <HBox spacing="4" alignment="CENTER_LEFT">
+                        <Region styleClass="summary-dot, summary-dot-warning" />
+                        <Label fx:id="warningCountLabel" text="0" styleClass="summary-count-label" />
+                    </HBox>
+
+                    <HBox spacing="4" alignment="CENTER_LEFT">
+                        <Region styleClass="summary-dot, summary-dot-error" />
+                        <Label fx:id="errorCountLabel" text="0" styleClass="summary-count-label" />
+                    </HBox>
+
+                    <HBox spacing="4" alignment="CENTER_LEFT">
+                        <Region styleClass="summary-dot, summary-dot-control" />
+                        <Label fx:id="controlCountLabel" text="0" styleClass="summary-count-label" />
+                    </HBox>
+                </HBox>
                 <TextField
                     fx:id="searchField"
                     promptText="Поиск по имени или адресу"
@@ -102,7 +128,14 @@
                                     minWidth="-Infinity"
                                     styleClass="btn-danger" />
                         </HBox>
-                        <Label fx:id="detailsAddress" text="Адрес: ..." styleClass="label-regular" />
+                        <HBox spacing="10" alignment="CENTER_LEFT">
+                            <Label fx:id="detailsAddress" text="Адрес: ..." styleClass="label-regular" />
+                            <Button fx:id="copyAddressButton"
+                                    text="Копировать"
+                                    minWidth="-Infinity"
+                                    styleClass="btn-secondary, btn-small"
+                                    onAction="#onCopyAddressClick" />
+                        </HBox>
                         <Label fx:id="detailsStatus" text="Текущий статус: " styleClass="label-regular" />
 
                         <!-- Свитч контроля (появляется при ERROR/CONTROL и теге HARDWARE_ANALYTICS) -->

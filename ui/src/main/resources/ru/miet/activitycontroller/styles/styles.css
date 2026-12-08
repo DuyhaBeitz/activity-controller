@@ -589,3 +589,53 @@
 {
     -fx-background-color: -btn-danger;
 }
+
+/* Подсветка активной (выбранной) строки сервера */
+.server-row-selected
+{
+    -fx-background-color: -bg-row-hover;
+    -fx-border-color: -btn-secondary;
+    -fx-border-width: 1.5px;
+    -fx-border-radius: 5px;
+}
+
+/* Плашка со счётчиками статусов в шапке списка */
+.status-summary-bar
+{
+    -fx-background-color: -bg-card;
+    -fx-border-color: -border-color;
+    -fx-border-width: 1px;
+    -fx-border-radius: 6px;
+    -fx-background-radius: 6px;
+    -fx-padding: 0.45em 0.75em;
+}
+
+.summary-count-label
+{
+    -fx-text-fill: -text-primary;
+    -fx-font-size: 0.95em;
+    -fx-font-weight: bold;
+}
+
+.summary-dot
+{
+    -fx-min-width: 0.7em;
+    -fx-min-height: 0.7em;
+    -fx-max-width: 0.7em;
+    -fx-max-height: 0.7em;
+    -fx-background-radius: 50%;
+    -fx-border-color: white;
+    -fx-border-width: 1px;
+    -fx-border-radius: 50%;
+}
+.summary-dot-ok      { -fx-background-color: #2ecc71; }
+.summary-dot-warning { -fx-background-color: #f1c40f; }
+.summary-dot-error   { -fx-background-color: #e74c3c; }
+.summary-dot-control { -fx-background-color: #e67e22; }
+
+/* Копирование */
+.copy-btn-success
+{
+    -fx-background-color: #2ecc71;
+    -fx-text-fill: white;
+}

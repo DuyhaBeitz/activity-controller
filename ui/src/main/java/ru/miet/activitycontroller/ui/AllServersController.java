@@ -55,6 +55,9 @@ import javafx.animation.Timeline;
 import javafx.scene.chart.XYChart;
 import javafx.util.Duration;
 import javafx.scene.shape.Line;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
+import javafx.animation.PauseTransition;
 
 public class AllServersController
 {
@@ -67,6 +70,11 @@ public class AllServersController
     @FXML private MenuButton sortButton;
     @FXML private MenuButton filterButton;
     @FXML private Label mainLabel;
+    @FXML private Label totalCountLabel;
+    @FXML private Label okCountLabel;
+    @FXML private Label warningCountLabel;
+    @FXML private Label errorCountLabel;
+    @FXML private Label controlCountLabel;
 
     @FXML private MenuItem sortByStatusItem;
     @FXML private MenuItem sortByResponseItem;
@@ -80,6 +88,7 @@ public class AllServersController
     @FXML private VBox detailsPanel;
     @FXML private Label detailsTitle;
     @FXML private Label detailsAddress;
+    @FXML private Button copyAddressButton;
     @FXML private Label detailsStatus;
     @FXML private HBox detailsSwitchBox;
     @FXML private ToggleButton detailsStatusSwitch;
@@ -181,6 +190,7 @@ public class AllServersController
     6. График: инициализация
     7. График: загрузка и обновление данных
     8. График: live-режим и окно
+    9. Обновление визуала
     */
 
     // 1. ИНИЦИАЛИЗАЦИЯ И ЗАВИСИМОСТИ
@@ -616,6 +626,10 @@ public class AllServersController
 
             // Добавляем строку в список
             serversContainer.getChildren().add(rowView.container);
+
+            // Обновление визуала
+            updateStatusSummaryCounts();
+            updateSelectedRowHighlight();
         }
     }
 
@@ -644,6 +658,7 @@ public class AllServersController
         // Вместо кнопки вся строка кликабельна
         serverRow.setOnMouseClicked(e -> {
             selectedServerId = server.id();
+            updateSelectedRowHighlight();
             if (warningThresholdLine != null) warningThresholdLine.setVisible(false);
             if (warningThresholdLabel != null) warningThresholdLabel.setVisible(false);
 
@@ -855,6 +870,34 @@ public class AllServersController
     }
     
     @FXML
+    private void onCopyAddressClick()
+    {
+        if (selectedServerId == null) return;
+
+        ServerResult current = currentServers.get(selectedServerId);
+        if (current == null || current.address() == null || current.address().isEmpty()) return;
+
+        // Копируем адрес в системный буфер обмена
+        ClipboardContent content = new ClipboardContent();
+        content.putString(current.address());
+        Clipboard.getSystemClipboard().setContent(content);
+
+        // Показываем краткий визуальный отклик на кнопке
+        copyAddressButton.setText("✓ Скопировано");
+        if (!copyAddressButton.getStyleClass().contains("copy-btn-success"))
+        {
+            copyAddressButton.getStyleClass().add("copy-btn-success");
+        }
+
+        PauseTransition pause = new PauseTransition(Duration.seconds(1.5));
+        pause.setOnFinished(e -> {
+            copyAddressButton.setText("Копировать");
+            copyAddressButton.getStyleClass().remove("copy-btn-success");
+        });
+        pause.play();
+    }
+
+    @FXML
     private void onDetailsSwitchToggled()
     {
         if (selectedServerId == null || mapController == null || mapController.getDatabase() == null) return;
@@ -907,7 +950,7 @@ public class AllServersController
 
             // Каждые 5 секунд подтягиваем свежие точки из файла истории
             tickerSecondsCounter++;
-            if (tickerSecondsCounter >= 5)
+            if (tickerSecondsCounter >= AppSettings.getPollingIntervalSec())
             {
                 tickerSecondsCounter = 0;
                 loadChartDataAsync();
@@ -1668,5 +1711,56 @@ public class AllServersController
         // Активируем первый период по умолчанию, чтобы окно сразу соответствовало кнопке
         buttons[0].setSelected(true);
         setChartWindow(ranges.get(0).getMillis());
+    }
+
+    // 9. ОБНОВЛЕНИЕ ВИЗУАЛА
+    private void updateStatusSummaryCounts()
+    {
+        if (mapController == null || totalCountLabel == null) return;
+
+        int total = 0;
+        int ok = 0;
+        int warning = 0;
+        int error = 0;
+        int control = 0;
+
+        for (ServerResult s : mapController.getMasterServers())
+        {
+            total++;
+            switch (s.status())
+            {
+                case OK -> ok++;
+                case WARNING -> warning++;
+                case ERROR -> error++;
+                case CONTROL -> control++;
+            }
+        }
+
+        totalCountLabel.setText("Всего: " + total);
+        okCountLabel.setText(String.valueOf(ok));
+        warningCountLabel.setText(String.valueOf(warning));
+        errorCountLabel.setText(String.valueOf(error));
+        controlCountLabel.setText(String.valueOf(control));
+    }
+
+    private void updateSelectedRowHighlight()
+    {
+        for (var entry : serverRowsById.entrySet())
+        {
+            HBox row = entry.getValue().container;
+            boolean isSelected = (selectedServerId != null && entry.getKey().equals(selectedServerId));
+
+            if (isSelected)
+            {
+                if (!row.getStyleClass().contains("server-row-selected"))
+                {
+                    row.getStyleClass().add("server-row-selected");
+                }
+            }
+            else
+            {
+                row.getStyleClass().remove("server-row-selected");
+            }
+        }
     }
 }

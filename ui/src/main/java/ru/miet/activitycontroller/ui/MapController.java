@@ -6,6 +6,7 @@ import javafx.stage.Stage;
 import javafx.scene.web.WebEngine;
 import javafx.scene.web.WebView;
 import netscape.javascript.JSObject;
+import ru.miet.activitycontroller.core.AppSettings;
 import ru.miet.activitycontroller.core.Database;
 import ru.miet.activitycontroller.core.ServerStatus;
 import ru.miet.activitycontroller.core.Service;
@@ -567,7 +568,8 @@ public class MapController
             return thread;
         });
 
-        // Обновляем базу данных каждые 5 секунд
+        // Обновляем базу данных каждые сколько-то секунд
+        int intervalSec = Math.max(1, AppSettings.getPollingIntervalSec());
         monitoringScheduler.scheduleWithFixedDelay(() -> {
             try
             {
@@ -578,7 +580,7 @@ public class MapController
             {
                 System.err.println("Ошибка при фоновом опросе серверов: " + e.getMessage());
             }
-        }, 0, 5, TimeUnit.SECONDS);
+        }, 0, intervalSec, TimeUnit.SECONDS);
     }
 
     public void shutdownMonitoring()
@@ -799,10 +801,15 @@ public class MapController
             // Если закрыли окно на крестик без нажатия "Сохранить" — откатываем тему
             modalStage.setOnCloseRequest(e -> controller.restoreIfCancelled());
 
-            Scene scene = new Scene(root, LayoutScale.scaled(480.0), LayoutScale.scaled(520.0));
+            Scene scene = new Scene(root, LayoutScale.scaled(480.0), LayoutScale.scaled(620.0));
             ThemeManager.applyToScene(scene);
             modalStage.setScene(scene);
+            int oldInterval = AppSettings.getPollingIntervalSec();
             modalStage.showAndWait();
+            if (AppSettings.getPollingIntervalSec() != oldInterval)
+            {
+                startAutoMonitoring();
+            }
             if (allServersController != null)
             {
                 allServersController.applyConfiguredChartRanges();

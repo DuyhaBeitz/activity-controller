@@ -6,6 +6,7 @@ import java.util.Map;
 
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.TextField;
@@ -25,6 +26,7 @@ public class SettingsController
     @FXML private TextField warningThresholdField;
     @FXML private Label rangesTitleLabel;
     @FXML private FlowPane rangesFlowPane;
+    @FXML private ComboBox<String> pollingIntervalCombo;
 
     // Флаг темной темы
     private boolean initialDarkTheme;
@@ -40,6 +42,7 @@ public class SettingsController
         updateSwitchVisuals(initialDarkTheme);
         initRangeSelector();
         warningThresholdField.setText(String.valueOf(AppSettings.getWarningThresholdSec()));
+        initPollingIntervalSelector();
     }
 
     // ОБРАБОТЧИКИ
@@ -86,6 +89,13 @@ public class SettingsController
 
             // Сохраняем порог WARNING
             AppSettings.setWarningThresholdSec(threshold);
+
+            String selectedInterval = pollingIntervalCombo.getValue();
+            if (selectedInterval != null)
+            {
+                int intervalSec = Integer.parseInt(selectedInterval.replaceAll("[^0-9]", ""));
+                AppSettings.setPollingIntervalSec(intervalSec);
+            }
 
             closeWindow();
         }
@@ -165,6 +175,28 @@ public class SettingsController
             {
                 btn.setDisable(limitReached);
             }
+        }
+    }
+
+    private void initPollingIntervalSelector()
+    {
+        pollingIntervalCombo.getItems().setAll(
+                "5 сек",
+                "10 сек",
+                "15 сек",
+                "30 сек",
+                "60 сек"
+        );
+
+        int currentSec = AppSettings.getPollingIntervalSec();
+        String targetLabel = currentSec + " сек";
+        if (pollingIntervalCombo.getItems().contains(targetLabel))
+        {
+            pollingIntervalCombo.setValue(targetLabel);
+        }
+        else
+        {
+            pollingIntervalCombo.setValue("5 сек");
         }
     }
 }

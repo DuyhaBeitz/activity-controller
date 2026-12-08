@@ -10,6 +10,7 @@
 <?import javafx.scene.layout.Region?>
 <?import javafx.scene.layout.VBox?>
 <?import javafx.scene.layout.FlowPane?>
+<?import javafx.scene.control.ComboBox?>
 
 <ScrollPane fitToWidth="true"
             fitToHeight="true"
@@ -72,6 +73,20 @@
                                    maxWidth="1.7976931348623157E308" />
                     </children>
                 </VBox>
+
+                <!-- Настройка интервала опроса серверов -->
+                <HBox spacing="15.0" alignment="CENTER_LEFT" maxWidth="1.7976931348623157E308">
+                    <children>
+                        <Label text="Интервал опроса серверов:"
+                            wrapText="true"
+                            maxWidth="1.7976931348623157E308"
+                            HBox.hgrow="ALWAYS"
+                            styleClass="label-bold" />
+                        <ComboBox fx:id="pollingIntervalCombo"
+                                styleClass="styled-combo"
+                                minWidth="-Infinity" />
+                    </children>
+                </HBox>
 
                 <Region VBox.vgrow="ALWAYS" />
 
