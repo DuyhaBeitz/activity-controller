@@ -6,10 +6,9 @@ public enum ServerStatus {
     ERROR,
     CONTROL;
 
-    public static ServerStatus DetermineServerStatus(Pinger.PingResult ping) {
-        if (ping == null) {return ERROR;}
-        if (ping.httpCode() < 200 || ping.httpCode() >= 400) {return ERROR;}
-        if (ping.ttfb() > AppSettings.getWarningThresholdSec()) {return WARNING;}
+    public static ServerStatus DetermineServerStatus(PingResult ping) {
+        if (ping == null || !ping.succeeded()) {return ERROR;}
+        if (ping.responseTime() > AppSettings.getWarningThresholdSec()) {return WARNING;}
         return OK;
     }
 }

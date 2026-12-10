@@ -13,6 +13,7 @@ import javafx.scene.layout.VBox;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
 import ru.miet.activitycontroller.core.Database;
+import ru.miet.activitycontroller.core.PingResult;
 import ru.miet.activitycontroller.core.Pinger;
 import ru.miet.activitycontroller.core.Database.ServerResult;
 import ru.miet.activitycontroller.core.ServerStatus;
@@ -210,10 +211,10 @@ public class ServerDetailsController
         diagnosticButton.setText("Диагностика...");
 
         // Создаем новый Task, который пингует выбранный сервер
-        Task<Pinger.PingResult> task = new Task<>()
+        Task<PingResult> task = new Task<>()
         {
             @Override
-            protected Pinger.PingResult call()
+            protected PingResult call()
             {
                 return Pinger.runPing(server.address());
             }
@@ -224,7 +225,7 @@ public class ServerDetailsController
             diagnosticButton.setDisable(false);
             diagnosticButton.setText("Провести диагностику");
 
-            Pinger.PingResult result = task.getValue();
+            PingResult result = task.getValue();
             
             if (result != null)
             {

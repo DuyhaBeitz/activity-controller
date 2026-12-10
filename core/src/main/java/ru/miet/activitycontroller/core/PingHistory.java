@@ -34,7 +34,7 @@ public class PingHistory {
             .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS) // ISO-8601 strings, not arrays
             .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
 
-    public record HistoryEntry(LocalDateTime timestamp, Pinger.PingResult ping) {
+    public record HistoryEntry(LocalDateTime timestamp, PingResult ping) {
     }
 
     private PingHistory() {
@@ -42,11 +42,11 @@ public class PingHistory {
 
     // Writing
 
-    public static void AppendWrite(int id, Pinger.PingResult pingResult) throws IOException {
+    public static void AppendWrite(int id, PingResult pingResult) throws IOException {
         AppendWrite(id, pingResult, LocalDateTime.now());
     }
 
-    public static void AppendWrite(int id, Pinger.PingResult pingResult, LocalDateTime timestamp) throws IOException {
+    public static void AppendWrite(int id, PingResult pingResult, LocalDateTime timestamp) throws IOException {
         if (pingResult == null) {
             return;
         }
@@ -96,7 +96,7 @@ public class PingHistory {
     }
 
     /**
-     * Uptime in percent (0..100) over the given entries: the share of pings with an HTTP code in [200, 400).
+     * Uptime in percent (0..100) over the given entries: the share of successful pings (HTTP 2xx/3xx, or a successful TCP connect).
      * Returns null if the list is empty (no data, so uptime is undefined).
      */
     public static Double Uptime(List<HistoryEntry> entries) {
@@ -151,8 +151,8 @@ public class PingHistory {
 
     // Internals
 
-    private static boolean IsSuccessful(Pinger.PingResult ping) {
-        return ping.httpCode() >= 200 && ping.httpCode() < 400;
+    private static boolean IsSuccessful(PingResult ping) {
+        return ping.succeeded();
     }
 
     private static Path HistoryFile(int id) {

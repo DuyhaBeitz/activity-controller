@@ -1,5 +1,6 @@
 package ru.miet.activitycontroller.ui;
 
+import ru.miet.activitycontroller.core.PingResult;
 import ru.miet.activitycontroller.core.Pinger;
 import java.util.function.ToDoubleFunction;
 
@@ -7,19 +8,19 @@ import java.util.function.ToDoubleFunction;
 public enum PingMetric
 {
     TOTAL_TIME("Общее время ответа (с)", "с", p -> p.totalTime()),
-    TTFB("Время до первого байта / TTFB (с)", "с", p -> p.ttfb()),
-    DNS_TIME("DNS-запрос (с)", "с", p -> p.dnsTime()),
-    TCP_TIME("TCP-подключение (с)", "с", p -> p.tcpConnectTime()),
-    TLS_TIME("TLS-рукопожатие (с)", "с", p -> p.tlsTime()),
-    DOWNLOAD_SPEED("Скорость загрузки (КБ/с)", "КБ/с", p -> p.downloadSpeed() / 1024.0),
-    HTTP_CODE("HTTP-код ответа", "", p -> (double) p.httpCode());
+    TTFB("Время до первого байта / TTFB (с)", "с", p -> p.responseTime()),
+    DNS_TIME("DNS-запрос (с)", "с", p -> p.responseTime()),
+    TCP_TIME("TCP-подключение (с)", "с", p -> p.responseTime()),
+    TLS_TIME("TLS-рукопожатие (с)", "с", p -> p.responseTime()),
+    DOWNLOAD_SPEED("Скорость загрузки (КБ/с)", "КБ/с", p -> p.responseTime() / 1024.0),
+    HTTP_CODE("HTTP-код ответа", "", p -> (double) p.responseTime());
 
     // Общие поля
     private final String title;
     private final String unit;
-    private final ToDoubleFunction<Pinger.PingResult> extractor;
+    private final ToDoubleFunction<PingResult> extractor;
 
-    PingMetric(String title, String unit, ToDoubleFunction<Pinger.PingResult> extractor)
+    PingMetric(String title, String unit, ToDoubleFunction<PingResult> extractor)
     {
         this.title = title;
         this.unit = unit;
@@ -27,7 +28,7 @@ public enum PingMetric
     }
 
     // Возвращает численное значение результата пинга по текущей метрике
-    public double extract(Pinger.PingResult ping)
+    public double extract(PingResult ping)
     {
         return extractor.applyAsDouble(ping);
     }
