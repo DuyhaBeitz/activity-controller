@@ -2,6 +2,7 @@ package ru.miet.activitycontroller.core;
 
 import java.io.IOException;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
@@ -20,38 +21,57 @@ public class Service {
         }
 
         List<Database.ServerResult> servers = database.getServers();
+        List<CompletableFuture<Void>> futures = new ArrayList<>();
 
-        List<CompletableFuture<Void>> futures = servers.stream()
-                .map(server -> CompletableFuture
-                        .supplyAsync(() -> {
-                            Pinger.PingResult ping = Pinger.runPing(server.address());
-                            return ping;
-                        }, PING_EXECUTOR)
-                        .thenAcceptAsync(ping -> {
-                            ServerStatus newStatus = ServerStatus.DetermineServerStatus(ping);
-                            try {
-                                PingHistory.AppendWrite(server.id(), ping);
-                            } catch (IOException e) {
-                                throw new RuntimeException(e);
-                            }
-                            if (server.status() == ServerStatus.CONTROL
-                                    && newStatus != ServerStatus.OK) {
-                                return;
-                            }
+        for (Database.ServerResult server : servers) {
+            futures.add(pingTask(database, server));
 
-                            if (newStatus != server.status()) {
-                                try {
-                                    database.updateServerStatus(server.id(), newStatus);
-                                } catch (SQLException e) {
-                                    throw new RuntimeException(e);
-                                }
-                            }
-                        })
-                )
-                .toList();
+            // Tag is checked on the calling thread so the SQLite connection
+            // is not read from several threads at once.
+            if (database.hasTag(server.id(), SystemTag.HARDWARE_ANALYTICS)) {
+                futures.add(hardwareTask(server));
+            }
+        }
 
         return CompletableFuture.allOf(
                 futures.toArray(new CompletableFuture[0])
         );
+    }
+
+    private static CompletableFuture<Void> pingTask(Database database, Database.ServerResult server) {
+        return CompletableFuture
+                .supplyAsync(() -> Pinger.runPing(server.address()), PING_EXECUTOR)
+                .thenAcceptAsync(ping -> {
+                    ServerStatus newStatus = ServerStatus.DetermineServerStatus(ping);
+                    try {
+                        PingHistory.AppendWrite(server.id(), ping);
+                    } catch (IOException e) {
+                        throw new RuntimeException(e);
+                    }
+                    if (server.status() == ServerStatus.CONTROL
+                            && newStatus != ServerStatus.OK) {
+                        return;
+                    }
+
+                    if (newStatus != server.status()) {
+                        try {
+                            database.updateServerStatus(server.id(), newStatus);
+                        } catch (SQLException e) {
+                            throw new RuntimeException(e);
+                        }
+                    }
+                });
+    }
+
+    private static CompletableFuture<Void> hardwareTask(Database.ServerResult server) {
+        return CompletableFuture
+                .supplyAsync(() -> HardwareQuery.runQuery(server.address()), PING_EXECUTOR)
+                .thenAcceptAsync(result -> {
+                    try {
+                        HardwareHistory.AppendWrite(server.id(), result);
+                    } catch (IOException e) {
+                        throw new RuntimeException(e);
+                    }
+                });
     }
 }
