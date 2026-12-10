@@ -542,6 +542,19 @@ public class AllServersController
         }
     }
 
+    public void onTagsUpdatedFromSettings()
+    {
+        reloadTagFilterMenu();
+        if (selectedServerId != null)
+        {
+            ServerResult current = currentServers.get(selectedServerId);
+            if (current != null)
+            {
+                refreshServerDetailsTags(current);
+            }
+        }
+    }
+    
     // 4. ПОИСК И СИНХРОНИЗАЦИЯ СПИСКА
     private void applyCombinedFilter()
     {

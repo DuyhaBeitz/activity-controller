@@ -12,9 +12,11 @@ import javafx.scene.control.ToggleButton;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 import ru.miet.activitycontroller.core.AppSettings;
 import ru.miet.activitycontroller.core.ChartRange;
+import ru.miet.activitycontroller.core.Database;
 
 public class SettingsController
 {
@@ -27,13 +29,26 @@ public class SettingsController
     @FXML private Label rangesTitleLabel;
     @FXML private FlowPane rangesFlowPane;
     @FXML private ComboBox<String> pollingIntervalCombo;
+    @FXML private VBox userTagsContainer;
 
     // Флаг темной темы
     private boolean initialDarkTheme;
+    private Database database;
+    private boolean tagsModified = false;
 
     private final Map<ToggleButton, ChartRange> rangeButtons = new LinkedHashMap<>();
 
+    public boolean areTagsModified()
+    {
+        return tagsModified;
+    }
+
     // ИНИЦИАЛИЗАЦИЯ
+    public void setDependencies(Database database)
+    {
+        this.database = database;
+        loadUserTags();
+    }
     @FXML
     public void initialize()
     {
@@ -106,6 +121,77 @@ public class SettingsController
         catch (IllegalArgumentException e)
         {
             Viewer.showErrorAlert("Ошибка ввода", e.getMessage());
+        }
+    }
+
+    private void onRenameTagClick(Database.Tag tag)
+    {
+        javafx.scene.control.TextInputDialog dialog = new javafx.scene.control.TextInputDialog(tag.name());
+        dialog.setTitle("Переименование тега");
+        dialog.setHeaderText(null);
+        dialog.setContentText("Новое название тега:");
+
+        dialog.showAndWait().ifPresent(rawName -> {
+            String newName = rawName.trim();
+            if (newName.isEmpty() || newName.equals(tag.name()))
+            {
+                return;
+            }
+
+            try
+            {
+                database.renameTag(tag.id(), newName);
+                tagsModified = true;
+                loadUserTags();
+            }
+            catch (Exception e)
+            {
+                Viewer.showErrorAlert("Ошибка переименования", "Не удалось переименовать тег (возможно, такое имя уже занято).");
+            }
+        });
+    }
+
+    private void onDeleteTagClick(Database.Tag tag)
+    {
+        try
+        {
+            // Считаем, на скольких серверах сейчас используется этот тег
+            int usageCount = 0;
+            for (Database.ServerResult s : database.getServers())
+            {
+                boolean hasThisTag = database.getTagsForServer(s.id()).stream()
+                        .anyMatch(t -> t.id() == tag.id());
+                if (hasThisTag)
+                {
+                    usageCount++;
+                }
+            }
+
+            javafx.scene.control.Alert confirm = new javafx.scene.control.Alert(javafx.scene.control.Alert.AlertType.CONFIRMATION);
+            confirm.setTitle("Удаление тега");
+            confirm.setHeaderText("Удалить тег «" + tag.name() + "»?");
+
+            if (usageCount > 0)
+            {
+                confirm.setContentText("Внимание: этот тег сейчас используется на " + usageCount
+                        + " серв. При удалении он автоматически пропадёт у всех этих серверов.");
+            }
+            else
+            {
+                confirm.setContentText("Этот тег сейчас не привязан ни к одному серверу.");
+            }
+
+            var result = confirm.showAndWait();
+            if (result.isPresent() && result.get() == javafx.scene.control.ButtonType.OK)
+            {
+                database.deleteTag(tag.id());
+                tagsModified = true;
+                loadUserTags();
+            }
+        }
+        catch (Exception e)
+        {
+            Viewer.showErrorAlert("Ошибка удаления", "Не удалось удалить тег:\n" + e.getMessage());
         }
     }
 
@@ -197,6 +283,58 @@ public class SettingsController
         else
         {
             pollingIntervalCombo.setValue("5 сек");
+        }
+    }
+
+    private void loadUserTags()
+    {
+        if (database == null || userTagsContainer == null) return;
+
+        userTagsContainer.getChildren().clear();
+
+        try
+        {
+            List<Database.Tag> userTags = database.getTags().stream()
+                    .filter(t -> !t.isSystem())
+                    .toList();
+
+            if (userTags.isEmpty())
+            {
+                Label emptyLabel = new Label("Пользовательских тегов пока нет");
+                emptyLabel.getStyleClass().add("label-regular");
+                emptyLabel.setOpacity(0.6);
+                userTagsContainer.getChildren().add(emptyLabel);
+                return;
+            }
+
+            for (Database.Tag tag : userTags)
+            {
+                HBox row = new HBox(LayoutScale.scaled(8.0));
+                row.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+                row.getStyleClass().add("server-row");
+
+                Label nameLabel = new Label(tag.name());
+                nameLabel.getStyleClass().add("server-row-name");
+                nameLabel.setMaxWidth(Double.MAX_VALUE);
+                HBox.setHgrow(nameLabel, javafx.scene.layout.Priority.ALWAYS);
+
+                Button renameBtn = new Button("Изменить");
+                renameBtn.getStyleClass().addAll("btn-secondary", "btn-small");
+                renameBtn.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
+                renameBtn.setOnAction(e -> onRenameTagClick(tag));
+
+                Button deleteBtn = new Button("Удалить");
+                deleteBtn.getStyleClass().addAll("btn-danger", "btn-small");
+                deleteBtn.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
+                deleteBtn.setOnAction(e -> onDeleteTagClick(tag));
+
+                row.getChildren().addAll(nameLabel, renameBtn, deleteBtn);
+                userTagsContainer.getChildren().add(row);
+            }
+        }
+        catch (Exception e)
+        {
+            System.err.println("Ошибка загрузки пользовательских тегов: " + e.getMessage());
         }
     }
 }

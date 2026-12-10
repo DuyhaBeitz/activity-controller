@@ -792,6 +792,7 @@ public class MapController
             FXMLLoader loader = new FXMLLoader(getClass().getResource("/ru/miet/activitycontroller/settings_scene.fxml"));
             Parent root = loader.load();
             SettingsController controller = loader.getController();
+            controller.setDependencies(this.database);
 
             Stage modalStage = new Stage();
             modalStage.initModality(Modality.APPLICATION_MODAL);
@@ -801,7 +802,7 @@ public class MapController
             // Если закрыли окно на крестик без нажатия "Сохранить" — откатываем тему
             modalStage.setOnCloseRequest(e -> controller.restoreIfCancelled());
 
-            Scene scene = new Scene(root, LayoutScale.scaled(480.0), LayoutScale.scaled(620.0));
+            Scene scene = new Scene(root, LayoutScale.scaled(480.0), LayoutScale.scaled(640.0));
             ThemeManager.applyToScene(scene);
             modalStage.setScene(scene);
             int oldInterval = AppSettings.getPollingIntervalSec();
@@ -814,6 +815,10 @@ public class MapController
             {
                 allServersController.applyConfiguredChartRanges();
                 allServersController.updateWarningThresholdLine();
+            }
+            if (controller.areTagsModified() && allServersController != null)
+            {
+                allServersController.onTagsUpdatedFromSettings();
             }
         }
         catch (Exception e)

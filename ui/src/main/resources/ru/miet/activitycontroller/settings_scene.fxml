@@ -15,7 +15,7 @@
 <ScrollPane fitToWidth="true"
             fitToHeight="true"
             styleClass="transparent-scroll, app-bg"
-            vbarPolicy="NEVER"
+            vbarPolicy="AS_NEEDED"
             xmlns="http://javafx.com" 
             xmlns:fx="http://javafx.com"
             fx:controller="ru.miet.activitycontroller.ui.SettingsController">
@@ -87,6 +87,16 @@
                                 minWidth="-Infinity" />
                     </children>
                 </HBox>
+
+                <!-- Менеджер пользовательских тегов -->
+                <VBox spacing="8.0" maxWidth="1.7976931348623157E308">
+                    <children>
+                        <Label text="Пользовательские теги:"
+                               wrapText="true"
+                               styleClass="label-bold" />
+                        <VBox fx:id="userTagsContainer" spacing="6.0" maxWidth="1.7976931348623157E308" />
+                    </children>
+                </VBox>
 
                 <Region VBox.vgrow="ALWAYS" />
 
