@@ -130,6 +130,11 @@
                         </HBox>
                         <HBox spacing="10" alignment="CENTER_LEFT">
                             <Label fx:id="detailsAddress" text="Адрес: ..." styleClass="label-regular" />
+                            <Button fx:id="toggleAddressVisibilityBtn"
+                                    text="👁"
+                                    minWidth="-Infinity"
+                                    styleClass="filter-menu-btn, btn-small"
+                                    onAction="#onToggleAddressVisibilityClick" />
                             <Button fx:id="copyAddressButton"
                                     text="Копировать"
                                     minWidth="-Infinity"

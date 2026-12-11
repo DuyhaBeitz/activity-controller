@@ -338,6 +338,29 @@ public class AddServiceController
         String ipPattern = "^((25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\.){3}(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$";
         String domainPattern = "^([a-zA-Z0-9]([a-zA-Z0-9\\-]{0,61}[a-zA-Z0-9])?\\.)+[a-zA-Z]{2,6}$";
 
+        // Проверка TCP-адресов вида tcp://host:port
+        if (address.startsWith("tcp://"))
+        {
+            String hostPort = address.substring("tcp://".length());
+            int colon = hostPort.lastIndexOf(':');
+            if (colon <= 0 || colon == hostPort.length() - 1)
+            {
+                return false;
+            }
+            String host = hostPort.substring(0, colon);
+            try
+            {
+                int port = Integer.parseInt(hostPort.substring(colon + 1));
+                boolean validPort = port >= 1 && port <= 65535;
+                boolean validHost = host.equals("localhost") || host.matches(ipPattern) || host.matches(domainPattern);
+                return validPort && validHost;
+            }
+            catch (NumberFormatException e)
+            {
+                return false;
+            }
+        }
+
         if (address.matches(ipPattern) || address.matches(domainPattern))
         {
             return true;

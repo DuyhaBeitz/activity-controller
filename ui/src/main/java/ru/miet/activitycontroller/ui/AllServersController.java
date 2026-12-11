@@ -39,6 +39,7 @@ import ru.miet.activitycontroller.core.Database.ServerResult;
 import ru.miet.activitycontroller.core.AppSettings;
 import ru.miet.activitycontroller.core.ChartRange;
 import ru.miet.activitycontroller.core.PingHistory;
+import ru.miet.activitycontroller.core.HardwareHistory;
 import ru.miet.activitycontroller.core.ServerStatus;
 import ru.miet.activitycontroller.core.SystemTag;
 import javafx.scene.control.SeparatorMenuItem;
@@ -88,6 +89,7 @@ public class AllServersController
     @FXML private VBox detailsPanel;
     @FXML private Label detailsTitle;
     @FXML private Label detailsAddress;
+    @FXML private Button toggleAddressVisibilityBtn;
     @FXML private Button copyAddressButton;
     @FXML private Label detailsStatus;
     @FXML private HBox detailsSwitchBox;
@@ -144,8 +146,10 @@ public class AllServersController
         SMART,
         STABILITY
     }
+
     private SortMode currentSortMode = SortMode.NONE;
     private boolean isSortReversed = false;
+    private boolean isAddressRevealed = false;
     private boolean isResponseTimeSortActive = false;
     private boolean isStabilitySortActive = false;
     private final Map<Integer, Double> avgResponseCache = new ConcurrentHashMap<>();
@@ -676,6 +680,7 @@ public class AllServersController
             if (warningThresholdLabel != null) warningThresholdLabel.setVisible(false);
 
             ServerResult current = currentServers.getOrDefault(server.id(), server);
+            isAddressRevealed = false;
             showServerDetails(current);
             snapToLive();
             loadChartDataAsync();
@@ -692,11 +697,11 @@ public class AllServersController
         detailsScrollPane.setVisible(true);
         detailsScrollPane.setManaged(true);
         detailsTitle.setText("Сервер: " + server.name());
-        detailsAddress.setText("Адрес: " + server.address());
+        updateAddressDisplay(server);
         detailsStatus.setText("Текущий статус: " + UiUtilities.getStatusText(server.status()));
         updateDetailsSwitchState(server);
-
         refreshServerDetailsTags(server);
+        updateMetricComboForServer(server);
 
         // Выводим заметки, если есть
         if (server.notes() != null && !server.notes().trim().isEmpty())
@@ -710,6 +715,32 @@ public class AllServersController
             notesBox.setVisible(false);
             notesBox.setManaged(false);
         }
+    }
+
+    private void updateMetricComboForServer(ServerResult server)
+    {
+        if (mapController == null || mapController.getDatabase() == null || server == null) return;
+
+        boolean hasHardwareTag = false;
+        try
+        {
+            hasHardwareTag = mapController.getDatabase().hasTag(server.id(), SystemTag.HARDWARE_ANALYTICS);
+        }
+        catch (Exception ignored) {}
+
+        List<PingMetric> available = PingMetric.forServer(server.address(), hasHardwareTag);
+        PingMetric previous = metricComboBox.getValue();
+
+        metricComboBox.getItems().setAll(available);
+        if (previous != null && available.contains(previous))
+        {
+            metricComboBox.setValue(previous);
+        }
+        else
+        {
+            metricComboBox.getSelectionModel().selectFirst();
+        }
+        updateYScaleOptionsForMetric(metricComboBox.getValue());
     }
 
     private void refreshServerDetailsTags(ServerResult server)
@@ -809,6 +840,7 @@ public class AllServersController
 
             // Обновляем чипы, свитч контроля на правой панели и кэш фильтров слева
             refreshServerDetailsTags(actualServer);
+            updateMetricComboForServer(actualServer);
             updateDetailsSwitchState(actualServer);
             reloadTagFilterMenu();
 
@@ -882,8 +914,32 @@ public class AllServersController
         }
     }
     
-    @FXML
-    private void onCopyAddressClick()
+    private void updateAddressDisplay(ServerResult server)
+    {
+        if (server == null) return;
+
+        if (isAddressRevealed)
+        {
+            detailsAddress.setText("Адрес: " + server.address());
+            toggleAddressVisibilityBtn.setText("🙈");
+        }
+        else
+        {
+            detailsAddress.setText("Адрес: ••••••••");
+            toggleAddressVisibilityBtn.setText("👁");
+        }
+    }
+
+    @FXML private void onToggleAddressVisibilityClick()
+    {
+        if (selectedServerId == null) return;
+
+        isAddressRevealed = !isAddressRevealed;
+        ServerResult current = currentServers.get(selectedServerId);
+        updateAddressDisplay(current);
+    }
+
+    @FXML private void onCopyAddressClick()
     {
         if (selectedServerId == null) return;
 
@@ -910,8 +966,7 @@ public class AllServersController
         pause.play();
     }
 
-    @FXML
-    private void onDetailsSwitchToggled()
+    @FXML private void onDetailsSwitchToggled()
     {
         if (selectedServerId == null || mapController == null || mapController.getDatabase() == null) return;
 
@@ -1090,9 +1145,15 @@ public class AllServersController
             {
                 yAxis.setAutoRanging(true);
             }
+            else if (selected.equals("Фикс: 0–100%"))
+            {
+                yAxis.setAutoRanging(false);
+                yAxis.setLowerBound(0.0);
+                yAxis.setUpperBound(100.0);
+                yAxis.setTickUnit(20.0);
+            }
             else
             {
-                // Вытаскиваем число из строк вида "Макс: 3.0 с" или "Макс: 1024 КБ/с"
                 double maxVal = Double.parseDouble(selected.replaceAll("[^0-9.]", ""));
                 yAxis.setAutoRanging(false);
                 yAxis.setLowerBound(0.0);
@@ -1339,6 +1400,7 @@ public class AllServersController
         PingMetric metric = metricComboBox.getValue();
         // Порог имеет смысл только для временных метрик (в секундах)
         boolean isTimeMetric = metric != null
+                && !metric.isHardware()
                 && metric != PingMetric.DOWNLOAD_SPEED
                 && metric != PingMetric.HTTP_CODE;
 
@@ -1414,6 +1476,48 @@ public class AllServersController
                 LocalDateTime to = LocalDateTime.ofInstant(
                         Instant.ofEpochMilli(fetchEndMillis), ZoneId.systemDefault());
 
+
+                // ВЕТКА 1: АППАРАТНЫЕ МЕТРИКИ (HardwareHistory)
+                if (selectedMetric.isHardware())
+                {
+                    List<HardwareHistory.HistoryEntry> allHw = HardwareHistory.GetBetween(targetServerId, from, to);
+                    if (allHw.isEmpty())
+                    {
+                        return new ChartLoadResult(List.of(), null, null, null, null);
+                    }
+
+                    double sum = 0.0;
+                    double min = Double.MAX_VALUE;
+                    double max = -Double.MAX_VALUE;
+                    int okCount = 0;
+                    List<HardwareHistory.HistoryEntry> visibleHw = new java.util.ArrayList<>();
+
+                    for (HardwareHistory.HistoryEntry entry : allHw)
+                    {
+                        long tsMillis = entry.timestamp().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+                        if (tsMillis < visibleLower || tsMillis > visibleUpper) continue;
+
+                        visibleHw.add(entry);
+                        if (entry.hardware().success())
+                        {
+                            double val = selectedMetric.extractHardware(entry.hardware());
+                            sum += val;
+                            if (val < min) min = val;
+                            if (val > max) max = val;
+                            okCount++;
+                        }
+                    }
+
+                    Double avg = okCount > 0 ? sum / okCount : null;
+                    Double minVal = okCount > 0 ? min : null;
+                    Double maxVal = okCount > 0 ? max : null;
+                    Double uptime = HardwareHistory.Availability(visibleHw);
+
+                    List<XYChart.Series<Number, Number>> seriesList = buildHardwareSeriesWithGaps(allHw, selectedMetric);
+                    return new ChartLoadResult(seriesList, avg, minVal, maxVal, uptime);
+                }
+
+                // ВЕТКА 2: СЕТЕВЫЕ МЕТРИКИ (PingHistory)
                 // Поучаем список характеристик за необходимый промежуток
                 List<PingHistory.HistoryEntry> allFetched = PingHistory.GetBetween(targetServerId, from, to);
 
@@ -1505,8 +1609,16 @@ public class AllServersController
                 yAxis.setUpperBound(600.0);
                 yAxis.setTickUnit(100.0);
             }
-            case DOWNLOAD_SPEED -> {
-                // Скорость в КБ/с
+            case HW_CPU_USAGE, HW_RAM_USAGE -> {
+                yScaleComboBox.getItems().setAll("Фикс: 0–100%", "Ось Y: Авто");
+                yScaleComboBox.getSelectionModel().selectFirst();
+
+                yAxis.setAutoRanging(false);
+                yAxis.setLowerBound(0.0);
+                yAxis.setUpperBound(100.0);
+                yAxis.setTickUnit(20.0);
+            }
+            case DOWNLOAD_SPEED, HW_RX_SPEED, HW_TX_SPEED -> {
                 yScaleComboBox.getItems().setAll(
                         "Ось Y: Авто",
                         "Макс: 100 КБ/с",
@@ -1516,7 +1628,6 @@ public class AllServersController
                 yScaleComboBox.getSelectionModel().selectFirst();
             }
             case TOTAL_TIME, TTFB, DNS_TIME, TCP_TIME, TLS_TIME -> {
-                // Время в с
                 yScaleComboBox.getItems().setAll(
                         "Ось Y: Авто",
                         "Макс: 0.5 с",
@@ -1620,6 +1731,86 @@ public class AllServersController
         return resultSeries;
     }
 
+    private List<XYChart.Series<Number, Number>> buildHardwareSeriesWithGaps(
+            List<HardwareHistory.HistoryEntry> entries, PingMetric metric)
+    {
+        List<XYChart.Series<Number, Number>> resultSeries = new java.util.ArrayList<>();
+        if (entries.isEmpty()) return resultSeries;
+
+        long maxGapMillis = TimeUnit.SECONDS.toMillis(60);
+        List<List<HardwareHistory.HistoryEntry>> segments = new java.util.ArrayList<>();
+        List<HardwareHistory.HistoryEntry> currentSegment = new java.util.ArrayList<>();
+        long prevMillis = -1;
+
+        for (HardwareHistory.HistoryEntry entry : entries)
+        {
+            long millis = entry.timestamp().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+
+            if (!entry.hardware().success() || (prevMillis != -1 && (millis - prevMillis) > maxGapMillis))
+            {
+                if (!currentSegment.isEmpty())
+                {
+                    segments.add(currentSegment);
+                    currentSegment = new java.util.ArrayList<>();
+                }
+                if (!entry.hardware().success())
+                {
+                    prevMillis = millis;
+                    continue;
+                }
+            }
+
+            currentSegment.add(entry);
+            prevMillis = millis;
+        }
+        if (!currentSegment.isEmpty())
+        {
+            segments.add(currentSegment);
+        }
+
+        int totalEntries = Math.max(1, entries.size());
+        for (List<HardwareHistory.HistoryEntry> segment : segments)
+        {
+            int allowedPoints = Math.max(2, (int) Math.round(((double) segment.size() / totalEntries) * MAX_CHART_POINTS));
+            XYChart.Series<Number, Number> series = new XYChart.Series<>();
+
+            if (segment.size() <= allowedPoints)
+            {
+                for (HardwareHistory.HistoryEntry entry : segment)
+                {
+                    long millis = entry.timestamp().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+                    series.getData().add(new XYChart.Data<>(millis, metric.extractHardware(entry.hardware())));
+                }
+            }
+            else
+            {
+                double bucketSize = (double) segment.size() / allowedPoints;
+                for (int i = 0; i < allowedPoints; i++)
+                {
+                    int start = (int) (i * bucketSize);
+                    int end = Math.min(segment.size(), (int) ((i + 1) * bucketSize));
+                    if (start >= end) continue;
+
+                    double sumVal = 0.0;
+                    long sumTime = 0L;
+                    int count = end - start;
+
+                    for (int j = start; j < end; j++)
+                    {
+                        HardwareHistory.HistoryEntry entry = segment.get(j);
+                        sumVal += metric.extractHardware(entry.hardware());
+                        sumTime += entry.timestamp().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+                    }
+                    series.getData().add(new XYChart.Data<>(sumTime / count, sumVal / count));
+                }
+            }
+
+            resultSeries.add(series);
+        }
+
+        return resultSeries;
+    }
+
     private void updateStatCards(ChartLoadResult res, PingMetric metric)
     {
         // Если ничего не получили - пишем прочерки
@@ -1633,7 +1824,19 @@ public class AllServersController
         }
 
         // Получаем формат метрики и единицу измерения
-        String fmt = (metric == PingMetric.HTTP_CODE) ? "%.0f" : "%.3f %s";
+        String fmt;
+        if (metric == PingMetric.HTTP_CODE)
+        {
+            fmt = "%.0f";
+        }
+        else if (metric == PingMetric.HW_CPU_USAGE || metric == PingMetric.HW_RAM_USAGE)
+        {
+            fmt = "%.1f %s";
+        }
+        else
+        {
+            fmt = "%.3f %s";
+        }
         String unit = metric.getUnit();
 
         // Пишем полученную статистику
