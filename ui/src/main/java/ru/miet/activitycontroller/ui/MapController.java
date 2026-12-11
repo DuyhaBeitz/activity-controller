@@ -416,7 +416,7 @@ public class MapController
                 javafx.application.Platform.runLater(() -> {
                     if (showOnMap)
                     {
-                        webEngine.executeScript(jsCommand);
+                        webEngine.executeScript("if (typeof addServiceMarker === 'function') { " + jsCommand + "; }");
                         createServerRow(server);
                     }
                     serversById.put(server.id(), server);
@@ -444,7 +444,7 @@ public class MapController
             UiUtilities.escapeJs(address),
             UiUtilities.escapeJs(notes));
 
-            webEngine.executeScript(jsCommand);
+            webEngine.executeScript("if (typeof addServiceMarker === 'function') { " + jsCommand + "; }");
         }
 
         javafx.application.Platform.runLater(() -> {
