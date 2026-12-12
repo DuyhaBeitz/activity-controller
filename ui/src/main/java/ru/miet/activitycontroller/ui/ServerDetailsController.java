@@ -193,15 +193,24 @@ public class ServerDetailsController
 
     private void onDelete()
     {
-        try
+        javafx.scene.control.Alert confirm = new javafx.scene.control.Alert(javafx.scene.control.Alert.AlertType.CONFIRMATION);
+        confirm.setTitle("Удаление сервиса");
+        confirm.setHeaderText("Удалить сервис «" + server.name() + "»?");
+        confirm.setContentText("Сервис и вся его история проверок будут безвозвратно удалены.");
+
+        var result = confirm.showAndWait();
+        if (result.isPresent() && result.get() == javafx.scene.control.ButtonType.OK)
         {
-            database.removeServer(server.id());
-            mapController.onServerDeleted(server.id());
-            close();
-        }
-        catch(Exception e)
-        {
-            Viewer.showErrorAlert("Ошибка удаления", e.getMessage());
+            try
+            {
+                database.removeServer(server.id());
+                mapController.onServerDeleted(server.id());
+                close();
+            }
+            catch(Exception e)
+            {
+                Viewer.showErrorAlert("Ошибка удаления", e.getMessage());
+            }
         }
     }
 

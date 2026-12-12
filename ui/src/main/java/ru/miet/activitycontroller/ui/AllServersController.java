@@ -729,18 +729,28 @@ public class AllServersController
         catch (Exception ignored) {}
 
         List<PingMetric> available = PingMetric.forServer(server.address(), hasHardwareTag);
-        PingMetric previous = metricComboBox.getValue();
+        PingMetric previousMetric = metricComboBox.getValue();
+        String previousScale = yScaleComboBox.getValue();
 
         metricComboBox.getItems().setAll(available);
-        if (previous != null && available.contains(previous))
+        if (previousMetric != null && available.contains(previousMetric))
         {
-            metricComboBox.setValue(previous);
+            metricComboBox.setValue(previousMetric);
         }
         else
         {
             metricComboBox.getSelectionModel().selectFirst();
         }
-        updateYScaleOptionsForMetric(metricComboBox.getValue());
+
+        PingMetric currentMetric = metricComboBox.getValue();
+        updateYScaleOptionsForMetric(currentMetric);
+
+        // Если метрика осталась прежней (или новый список масштабов содержит старый предел) — восстанавливаем его
+        if (previousScale != null && !yScaleComboBox.isDisabled() && yScaleComboBox.getItems().contains(previousScale))
+        {
+            yScaleComboBox.setValue(previousScale);
+            applyYScaleSelection();
+        }
     }
 
     private void refreshServerDetailsTags(ServerResult server)
@@ -903,14 +913,26 @@ public class AllServersController
         }
 
         int targetId = selectedServerId;
-        try
+        ServerResult current = currentServers.get(targetId);
+        String serverName = (current != null) ? current.name() : ("ID " + targetId);
+
+        javafx.scene.control.Alert confirm = new javafx.scene.control.Alert(javafx.scene.control.Alert.AlertType.CONFIRMATION);
+        confirm.setTitle("Удаление сервиса");
+        confirm.setHeaderText("Удалить сервис «" + serverName + "»?");
+        confirm.setContentText("Сервис и вся его история проверок будут безвозвратно удалены.");
+
+        var result = confirm.showAndWait();
+        if (result.isPresent() && result.get() == javafx.scene.control.ButtonType.OK)
         {
-            mapController.getDatabase().removeServer(targetId);
-            mapController.onServerDeleted(targetId);
-        }
-        catch (Exception e)
-        {
-            Viewer.showErrorAlert("Ошибка удаления", "Не удалось удалить сервис:\n" + e.getMessage());
+            try
+            {
+                mapController.getDatabase().removeServer(targetId);
+                mapController.onServerDeleted(targetId);
+            }
+            catch (Exception e)
+            {
+                Viewer.showErrorAlert("Ошибка удаления", "Не удалось удалить сервис:\n" + e.getMessage());
+            }
         }
     }
     
@@ -1128,40 +1150,35 @@ public class AllServersController
 
     private void setupYScaleControl()
     {
+        updateYScaleOptionsForMetric(metricComboBox.getValue());
+        // Выбираем потолок оси y
+        yScaleComboBox.setOnAction(e -> applyYScaleSelection());
+    }
+
+    private void applyYScaleSelection()
+    {
         // Применяем выбранную метрику
         // (В зависимости от метрики будут разные единицы измерения)
-        updateYScaleOptionsForMetric(metricComboBox.getValue());
+        String selected = yScaleComboBox.getValue();
+        if (selected == null || yScaleComboBox.isDisabled())
+        {
+            return;
+        }
 
-        yScaleComboBox.setOnAction(e -> {
-            // Выбираем потолок оси y
-            String selected = yScaleComboBox.getValue();
-            if (selected == null || yScaleComboBox.isDisabled())
-            {
-                return;
-            }
-
-            // Авто потолок
-            if (selected.equals("Ось Y: Авто"))
-            {
-                yAxis.setAutoRanging(true);
-            }
-            else if (selected.equals("Фикс: 0–100%"))
-            {
-                yAxis.setAutoRanging(false);
-                yAxis.setLowerBound(0.0);
-                yAxis.setUpperBound(100.0);
-                yAxis.setTickUnit(20.0);
-            }
-            else
-            {
-                double maxVal = Double.parseDouble(selected.replaceAll("[^0-9.]", ""));
-                yAxis.setAutoRanging(false);
-                yAxis.setLowerBound(0.0);
-                yAxis.setUpperBound(maxVal);
-                yAxis.setTickUnit(maxVal / 5.0);
-            }
-            updateWarningThresholdLine();
-        });
+        // Авто потолок
+        if (selected.equals("Ось Y: Авто"))
+        {
+            yAxis.setAutoRanging(true);
+        }
+        else
+        {
+            double maxVal = Double.parseDouble(selected.replaceAll("[^0-9.]", ""));
+            yAxis.setAutoRanging(false);
+            yAxis.setLowerBound(0.0);
+            yAxis.setUpperBound(maxVal);
+            yAxis.setTickUnit(maxVal / 5.0);
+        }
+        updateWarningThresholdLine();
     }
 
     private void setupChartPanning()
@@ -1610,8 +1627,9 @@ public class AllServersController
                 yAxis.setTickUnit(100.0);
             }
             case HW_CPU_USAGE, HW_RAM_USAGE -> {
-                yScaleComboBox.getItems().setAll("Фикс: 0–100%", "Ось Y: Авто");
+                yScaleComboBox.getItems().setAll("Фикс: 0–100%");
                 yScaleComboBox.getSelectionModel().selectFirst();
+                yScaleComboBox.setDisable(true);
 
                 yAxis.setAutoRanging(false);
                 yAxis.setLowerBound(0.0);
