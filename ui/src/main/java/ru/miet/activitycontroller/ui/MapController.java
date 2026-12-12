@@ -783,7 +783,7 @@ public class MapController
         }
     }
 
-    // 9. НАСТРОЙКИ
+    // 9. НАСТРОЙКИ И ОТЧЕТ
     @FXML private void onOpenSettingsButton()
     {
         try
@@ -824,6 +824,32 @@ public class MapController
         catch (Exception e)
         {
             Viewer.showErrorAlert("Ошибка", "Не удалось открыть настройки:\n" + e.getMessage());
+        }
+    }
+
+    public void openReportBuilderDialog(ServerResult server)
+    {
+        try
+        {
+            FXMLLoader loader = new FXMLLoader(getClass().getResource("/ru/miet/activitycontroller/report_builder_scene.fxml"));
+            Parent root = loader.load();
+
+            ReportBuilderController controller = loader.getController();
+            controller.setDependencies(server, this.database);
+
+            Stage modalStage = new Stage();
+            modalStage.initModality(Modality.APPLICATION_MODAL);
+            modalStage.setTitle("Формирование отчёта — " + server.name());
+            modalStage.setResizable(false);
+
+            Scene scene = new Scene(root, LayoutScale.scaled(620.0), LayoutScale.scaled(740.0));
+            ThemeManager.applyToScene(scene);
+            modalStage.setScene(scene);
+            modalStage.showAndWait();
+        }
+        catch (Exception e)
+        {
+            Viewer.showErrorAlert("Ошибка", "Не удалось открыть конструктор отчёта:\n" + e.getMessage());
         }
     }
 }

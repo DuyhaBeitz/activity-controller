@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.CheckBox?>
+<?import javafx.scene.control.DatePicker?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.Separator?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.VBox?>
+<?import javafx.scene.control.ToggleButton?>
+
+<ScrollPane fitToWidth="true"
+            fitToHeight="true"
+            styleClass="app-bg"
+            vbarPolicy="AS_NEEDED"
+            hbarPolicy="NEVER"
+            xmlns="http://javafx.com"
+            xmlns:fx="http://javafx.com"
+            fx:controller="ru.miet.activitycontroller.ui.ReportBuilderController">
+
+    <content>
+        <VBox spacing="16.0" styleClass="app-bg">
+            <padding>
+                <Insets top="24.0" right="24.0" bottom="24.0" left="24.0"/>
+            </padding>
+
+            <children>
+                <!-- Заголовок -->
+                <HBox alignment="CENTER_LEFT" spacing="10.0">
+                    <Label fx:id="headerTitleLabel" text="Отчёт о работе сервиса" styleClass="title-large"/>
+                    <Region HBox.hgrow="ALWAYS"/>
+                    <Label fx:id="serverNameBadge" text="Сервер" styleClass="label-bold"/>
+                </HBox>
+
+                <!-- БЛОК 1: ПЕРИОД ОТЧЁТА -->
+                <VBox spacing="10.0" styleClass="chart-container">
+                    <HBox spacing="8.0" alignment="CENTER_LEFT">
+                        <Label text="Период отчёта:" styleClass="label-bold"/>
+                        <Region HBox.hgrow="ALWAYS"/>
+                        <HBox spacing="4.0" styleClass="range-bar">
+                            <ToggleButton fx:id="preset10mBtn" text="10 мин" onAction="#onPreset10mClick" styleClass="range-toggle"/>
+                            <ToggleButton fx:id="preset1hBtn" text="1 час" onAction="#onPreset1hClick" styleClass="range-toggle"/>
+                            <ToggleButton fx:id="preset24hBtn" text="24 часа" selected="true" onAction="#onPreset24hClick" styleClass="range-toggle"/>
+                            <ToggleButton fx:id="preset7dBtn" text="7 дней" onAction="#onPreset7dClick" styleClass="range-toggle"/>
+                        </HBox>
+                    </HBox>
+
+                    <HBox spacing="8.0" alignment="CENTER_LEFT">
+                        <Label text="С:" styleClass="label-regular" minWidth="-Infinity"/>
+                        <DatePicker fx:id="fromDatePicker" styleClass="styled-date-picker" HBox.hgrow="ALWAYS" maxWidth="1.7976931348623157E308"/>
+                        <TextField fx:id="fromTimeField" promptText="00:00" styleClass="styled-input" minWidth="-Infinity"/>
+
+                        <Label text="По:" styleClass="label-regular" minWidth="-Infinity"/>
+                        <DatePicker fx:id="toDatePicker" styleClass="styled-date-picker" HBox.hgrow="ALWAYS" maxWidth="1.7976931348623157E308"/>
+                        <TextField fx:id="toTimeField" promptText="23:59" styleClass="styled-input" minWidth="-Infinity"/>
+                    </HBox>
+                </VBox>
+
+                <!-- БЛОК 2: СОДЕРЖИМОЕ ДОКУМЕНТА -->
+                <VBox spacing="8.0" styleClass="chart-container">
+                    <Label text="Разделы отчёта:" styleClass="label-bold"/>
+                    <CheckBox fx:id="includeSummaryCheck" text="Общая сводка (характеристики, теги, аптайм, среднее/мин/макс)" selected="true" styleClass="filter-check-box"/>
+                    <CheckBox fx:id="includeIncidentsCheck" text="Таблица сбоев и деградаций (ERROR / WARNING)" selected="true" styleClass="filter-check-box"/>
+                    <HBox spacing="8.0" alignment="CENTER_LEFT">
+                        <CheckBox fx:id="includeRecentLogsCheck"
+                                text="Журнал последних проверок за период (кол-во):"
+                                selected="false"
+                                styleClass="filter-check-box" />
+                        <TextField fx:id="recentLogsLimitField"
+                                text="30"
+                                disable="true"
+                                styleClass="styled-input"
+                                minWidth="-Infinity" />
+                    </HBox>
+                </VBox>
+
+                <!-- БЛОК 3: КОНСТРУКТОР ГРАФИКОВ (0-4) -->
+                <VBox spacing="10.0" styleClass="chart-container">
+                    <HBox spacing="10.0" alignment="CENTER_LEFT">
+                        <Label fx:id="chartsCountLabel" text="Графики в отчёте (0 из 4):" styleClass="label-bold"/>
+                        <Region HBox.hgrow="ALWAYS"/>
+                        <Button fx:id="addChartSlotBtn"
+                                text="+ Добавить график"
+                                onAction="#onAddChartSlotClick"
+                                styleClass="btn-secondary, btn-small"/>
+                    </HBox>
+
+                    <!-- Сюда динамически добавляются карточки графиков -->
+                    <VBox fx:id="chartsSlotsContainer" spacing="10.0"/>
+                </VBox>
+
+                <!-- БЛОК 4: ОТПРАВКА НА ПОЧТУ -->
+                <VBox spacing="8.0" styleClass="chart-container">
+                    <Label text="Email получателя (необязательно, если сохраняете в PDF):" styleClass="label-bold"/>
+                    <TextField fx:id="recipientEmailField"
+                               promptText="admin@example.com"
+                               styleClass="styled-input"
+                               maxWidth="1.7976931348623157E308"/>
+                </VBox>
+
+                <Region VBox.vgrow="ALWAYS"/>
+
+                <Separator/>
+
+                <!-- НИЖНЯЯ ПАНЕЛЬ ДЕЙСТВИЙ -->
+                <HBox spacing="12.0" alignment="CENTER_RIGHT">
+                    <Button text="Отмена" onAction="#onCancelClick" styleClass="btn-primary"/>
+                    <Region HBox.hgrow="ALWAYS"/>
+                    <Button fx:id="sendEmailBtn"
+                            text="Отправить на почту"
+                            onAction="#onSendEmailClick"
+                            styleClass="btn-secondary"/>
+                    <Button fx:id="savePdfBtn"
+                            text="Сохранить PDF..."
+                            onAction="#onSavePdfClick"
+                            styleClass="btn-primary"/>
+                </HBox>
+            </children>
+        </VBox>
+    </content>
+</ScrollPane>

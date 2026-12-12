@@ -1997,4 +1997,16 @@ public class AllServersController
             }
         }
     }
+
+    // 10. ОТЧЕТ
+    @FXML
+    private void onCreateReportClick()
+    {
+        if (selectedServerId == null || mapController == null) return;
+        ServerResult current = currentServers.get(selectedServerId);
+        if (current != null)
+        {
+            mapController.openReportBuilderDialog(current);
+        }
+    }
 }

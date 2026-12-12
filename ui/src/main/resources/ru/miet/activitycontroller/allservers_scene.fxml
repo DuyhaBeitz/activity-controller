@@ -119,6 +119,11 @@
                         <HBox spacing="10" alignment="CENTER_LEFT">
                             <Label fx:id="detailsTitle" text="Сервер: ..." styleClass="title-large" />
                             <Region HBox.hgrow="ALWAYS" />
+                            <Button fx:id="createReportButton"
+                                    text="Создать отчёт"
+                                    minWidth="-Infinity"
+                                    styleClass="btn-primary"
+                                    onAction="#onCreateReportClick" />
                             <Button fx:id="editServerButton"
                                     text="Изменить"
                                     minWidth="-Infinity"

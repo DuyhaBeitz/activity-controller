@@ -1,0 +1,423 @@
+package ru.miet.activitycontroller.ui;
+
+import javafx.fxml.FXML;
+import javafx.geometry.Pos;
+import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.DatePicker;
+import javafx.scene.control.Label;
+import javafx.scene.control.TextField;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
+import javafx.stage.Stage;
+import ru.miet.activitycontroller.core.Database;
+import ru.miet.activitycontroller.core.Database.ServerResult;
+import ru.miet.activitycontroller.core.SystemTag;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.List;
+
+public class ReportBuilderController
+{
+    @FXML private Label serverNameBadge;
+    @FXML private DatePicker fromDatePicker;
+    @FXML private TextField fromTimeField;
+    @FXML private DatePicker toDatePicker;
+    @FXML private TextField toTimeField;
+
+    @FXML private ToggleButton preset10mBtn;
+    @FXML private ToggleButton preset1hBtn;
+    @FXML private ToggleButton preset24hBtn;
+    @FXML private ToggleButton preset7dBtn;
+
+    @FXML private CheckBox includeSummaryCheck;
+    @FXML private CheckBox includeIncidentsCheck;
+    @FXML private CheckBox includeRecentLogsCheck;
+    @FXML private TextField recentLogsLimitField;
+
+    @FXML private Label chartsCountLabel;
+    @FXML private Button addChartSlotBtn;
+    @FXML private VBox chartsSlotsContainer;
+
+    @FXML private TextField recipientEmailField;
+    @FXML private Button sendEmailBtn;
+    @FXML private Button savePdfBtn;
+
+    private static final int MAX_CHARTS = 4;
+    private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm");
+
+    private ServerResult server;
+    private Database database;
+    private boolean hasHardwareTag = false;
+    private ToggleGroup presetToggleGroup;
+    private boolean isApplyingPreset = false;
+
+    private final List<ChartSlotRow> chartSlots = new ArrayList<>();
+
+    // Внутренняя модель одного настроенного графика в конструкторе
+    private static class ChartSlotRow
+    {
+        final VBox rootBox;
+        final Label indexLabel;
+        final ComboBox<PingMetric> metricCombo;
+        final ComboBox<String> yScaleCombo;
+        final TextField noteField;
+
+        ChartSlotRow(VBox rootBox, Label indexLabel, ComboBox<PingMetric> metricCombo,
+                     ComboBox<String> yScaleCombo, TextField noteField)
+        {
+            this.rootBox = rootBox;
+            this.indexLabel = indexLabel;
+            this.metricCombo = metricCombo;
+            this.yScaleCombo = yScaleCombo;
+            this.noteField = noteField;
+        }
+    }
+
+    // Публичная конфигурация, которая передаётся в генератор отчётов
+    public record ChartSpec(PingMetric metric, Double yMaxLimit, String comment) {}
+
+    public record ReportConfig(
+            ServerResult server,
+            LocalDateTime from,
+            LocalDateTime to,
+            boolean includeSummary,
+            boolean includeIncidents,
+            int recentLogsLimit,
+            List<ChartSpec> charts
+    ) {}
+
+    public void setDependencies(ServerResult server, Database database)
+    {
+        this.server = server;
+        this.database = database;
+
+        if (server != null)
+        {
+            serverNameBadge.setText(server.name());
+            try
+            {
+                if (database != null)
+                {
+                    hasHardwareTag = database.hasTag(server.id(), SystemTag.HARDWARE_ANALYTICS);
+                }
+            }
+            catch (Exception ignored) {}
+        }
+
+        // По умолчанию ставим период "Последние 24 часа" и 1 базовый график
+        applyPresetMinutes(60 * 24, preset24hBtn);
+        onAddChartSlotClick();
+    }
+
+    @FXML
+    public void initialize()
+    {
+        double timeWidth = LayoutScale.scaled(90.0);
+        fromTimeField.setMinWidth(timeWidth);
+        fromTimeField.setPrefWidth(timeWidth);
+        toTimeField.setMinWidth(timeWidth);
+        toTimeField.setPrefWidth(timeWidth);
+
+        presetToggleGroup = new ToggleGroup();
+        preset10mBtn.setToggleGroup(presetToggleGroup);
+        preset1hBtn.setToggleGroup(presetToggleGroup);
+        preset24hBtn.setToggleGroup(presetToggleGroup);
+        preset7dBtn.setToggleGroup(presetToggleGroup);
+
+        // Если пользователь вручную меняет дату или время — снимаем подсветку с пресета
+        Runnable clearPresetSelection = () -> {
+            if (!isApplyingPreset && presetToggleGroup.getSelectedToggle() != null)
+            {
+                presetToggleGroup.getSelectedToggle().setSelected(false);
+            }
+        };
+
+        double limitWidth = LayoutScale.scaled(65.0);
+        recentLogsLimitField.setMinWidth(limitWidth);
+        recentLogsLimitField.setPrefWidth(limitWidth);
+
+        recentLogsLimitField.disableProperty().bind(includeRecentLogsCheck.selectedProperty().not());
+
+        fromDatePicker.valueProperty().addListener((obs, o, n) -> clearPresetSelection.run());
+        toDatePicker.valueProperty().addListener((obs, o, n) -> clearPresetSelection.run());
+        fromTimeField.textProperty().addListener((obs, o, n) -> clearPresetSelection.run());
+        toTimeField.textProperty().addListener((obs, o, n) -> clearPresetSelection.run());
+
+        updateChartsHeader();
+    }
+
+    // --- Пресеты периода ---
+    @FXML private void onPreset10mClick() { applyPresetMinutes(10, preset10mBtn); }
+    @FXML private void onPreset1hClick()  { applyPresetMinutes(60, preset1hBtn); }
+    @FXML private void onPreset24hClick() { applyPresetMinutes(60 * 24, preset24hBtn); }
+    @FXML private void onPreset7dClick()  { applyPresetMinutes(60 * 24 * 7, preset7dBtn); }
+
+    private void applyPresetMinutes(int minutes, ToggleButton activeBtn)
+    {
+        isApplyingPreset = true;
+        try
+        {
+            LocalDateTime now = LocalDateTime.now();
+            LocalDateTime start = now.minusMinutes(minutes);
+
+            fromDatePicker.setValue(start.toLocalDate());
+            fromTimeField.setText(start.toLocalTime().format(TIME_FMT));
+
+            toDatePicker.setValue(now.toLocalDate());
+            toTimeField.setText(now.toLocalTime().format(TIME_FMT));
+
+            if (activeBtn != null)
+            {
+                activeBtn.setSelected(true);
+            }
+        }
+        finally
+        {
+            isApplyingPreset = false;
+        }
+    }
+
+    // Управление слотами графиков (0-4)
+    @FXML
+    private void onAddChartSlotClick()
+    {
+        if (chartSlots.size() >= MAX_CHARTS) return;
+
+        VBox card = new VBox(LayoutScale.scaled(8.0));
+        card.getStyleClass().add("report-chart-slot");
+
+        // Верхняя строка карточки: номер графика + кнопка удаления
+        HBox topRow = new HBox(LayoutScale.scaled(8.0));
+        topRow.setAlignment(Pos.CENTER_LEFT);
+
+        Label indexLabel = new Label("График #" + (chartSlots.size() + 1));
+        indexLabel.getStyleClass().add("label-bold");
+
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+
+        Button removeBtn = new Button("✕ Убрать");
+        removeBtn.getStyleClass().addAll("btn-danger", "btn-small");
+
+        topRow.getChildren().addAll(indexLabel, spacer, removeBtn);
+
+        // Вторая строка: выбор метрики и предела оси Y
+        HBox controlsRow = new HBox(LayoutScale.scaled(8.0));
+        controlsRow.setAlignment(Pos.CENTER_LEFT);
+
+        ComboBox<PingMetric> metricCombo = new ComboBox<>();
+        metricCombo.getStyleClass().add("styled-combo");
+        metricCombo.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(metricCombo, Priority.ALWAYS);
+
+        List<PingMetric> availableMetrics = (server != null)
+                ? PingMetric.forServer(server.address(), hasHardwareTag)
+                : List.of(PingMetric.values());
+        metricCombo.getItems().setAll(availableMetrics);
+
+        // Выбираем следующую ещё не использованную метрику для удобства
+        int nextIdx = Math.min(chartSlots.size(), availableMetrics.size() - 1);
+        metricCombo.getSelectionModel().select(Math.max(0, nextIdx));
+
+        ComboBox<String> yScaleCombo = new ComboBox<>();
+        yScaleCombo.getStyleClass().add("styled-combo");
+        yScaleCombo.setMinWidth(Region.USE_PREF_SIZE);
+
+        updateYScaleCombo(yScaleCombo, metricCombo.getValue());
+        metricCombo.setOnAction(e -> updateYScaleCombo(yScaleCombo, metricCombo.getValue()));
+
+        controlsRow.getChildren().addAll(metricCombo, yScaleCombo);
+
+        // Третья строка: опциональный комментарий к графику
+        TextField noteField = new TextField();
+        noteField.setPromptText("Подпись к графику в отчёте (необязательно)...");
+        noteField.getStyleClass().add("styled-input");
+
+        card.getChildren().addAll(topRow, controlsRow, noteField);
+
+        ChartSlotRow slot = new ChartSlotRow(card, indexLabel, metricCombo, yScaleCombo, noteField);
+        removeBtn.setOnAction(e -> {
+            chartSlots.remove(slot);
+            chartsSlotsContainer.getChildren().remove(card);
+            renumberSlots();
+            updateChartsHeader();
+        });
+
+        chartSlots.add(slot);
+        chartsSlotsContainer.getChildren().add(card);
+        updateChartsHeader();
+    }
+
+    private void renumberSlots()
+    {
+        for (int i = 0; i < chartSlots.size(); i++)
+        {
+            chartSlots.get(i).indexLabel.setText("График #" + (i + 1));
+        }
+    }
+
+    private void updateChartsHeader()
+    {
+        chartsCountLabel.setText("Графики в отчёте (" + chartSlots.size() + " из " + MAX_CHARTS + "):");
+        addChartSlotBtn.setDisable(chartSlots.size() >= MAX_CHARTS);
+    }
+
+    private void updateYScaleCombo(ComboBox<String> combo, PingMetric metric)
+    {
+        if (metric == null) return;
+        combo.setDisable(false);
+
+        switch (metric)
+        {
+            case HTTP_CODE -> {
+                combo.getItems().setAll("Фикс: 0–600");
+                combo.getSelectionModel().selectFirst();
+                combo.setDisable(true);
+            }
+            case HW_CPU_USAGE, HW_RAM_USAGE -> {
+                combo.getItems().setAll("Фикс: 0–100%");
+                combo.getSelectionModel().selectFirst();
+                combo.setDisable(true);
+            }
+            case DOWNLOAD_SPEED, HW_RX_SPEED, HW_TX_SPEED -> {
+                combo.getItems().setAll("Ось Y: Авто", "Макс: 100 КБ/с", "Макс: 1024 КБ/с", "Макс: 10240 КБ/с");
+                combo.getSelectionModel().selectFirst();
+            }
+            default -> {
+                combo.getItems().setAll("Ось Y: Авто", "Макс: 0.5 с", "Макс: 1.0 с", "Макс: 3.0 с", "Макс: 10.0 с");
+                combo.getSelectionModel().selectFirst();
+            }
+        }
+    }
+
+    // Сборка конфигурации и валидация
+    private ReportConfig buildConfig()
+    {
+        LocalDate fromDate = fromDatePicker.getValue();
+        LocalDate toDate = toDatePicker.getValue();
+        if (fromDate == null || toDate == null)
+        {
+            throw new IllegalArgumentException("Укажите дату начала и окончания периода.");
+        }
+
+        LocalTime fromTime;
+        LocalTime toTime;
+        try
+        {
+            fromTime = LocalTime.parse(fromTimeField.getText().trim(), TIME_FMT);
+            toTime = LocalTime.parse(toTimeField.getText().trim(), TIME_FMT);
+        }
+        catch (DateTimeParseException e)
+        {
+            throw new IllegalArgumentException("Время должно быть в формате ЧЧ:ММ (например, 09:30).");
+        }
+
+        LocalDateTime from = LocalDateTime.of(fromDate, fromTime);
+        LocalDateTime to = LocalDateTime.of(toDate, toTime);
+        if (!to.isAfter(from))
+        {
+            throw new IllegalArgumentException("Время окончания должно быть позже времени начала.");
+        }
+
+        if (!includeSummaryCheck.isSelected() && !includeIncidentsCheck.isSelected()
+                    && !includeRecentLogsCheck.isSelected() && chartSlots.isEmpty())
+        {
+            throw new IllegalArgumentException("Выберите хотя бы один раздел или добавьте график для отчёта.");
+        }
+
+        List<ChartSpec> specs = new ArrayList<>();
+        for (ChartSlotRow slot : chartSlots)
+        {
+            PingMetric metric = slot.metricCombo.getValue();
+            String scaleStr = slot.yScaleCombo.getValue();
+            Double yLimit = null;
+
+            if (scaleStr != null && scaleStr.startsWith("Макс:"))
+            {
+                yLimit = Double.parseDouble(scaleStr.replaceAll("[^0-9.]", ""));
+            }
+            specs.add(new ChartSpec(metric, yLimit, slot.noteField.getText().trim()));
+        }
+
+        int logsLimit = 0;
+        if (includeRecentLogsCheck.isSelected())
+        {
+            try
+            {
+                logsLimit = Integer.parseInt(recentLogsLimitField.getText().trim());
+                if (logsLimit < 1 || logsLimit > 500)
+                {
+                    throw new IllegalArgumentException("Количество записей в журнале должно быть от 1 до 500.");
+                }
+            }
+            catch (NumberFormatException e)
+            {
+                throw new IllegalArgumentException("Укажите целое число записей для журнала проверок.");
+            }
+        }
+        
+        return new ReportConfig(
+            server,
+            from,
+            to,
+            includeSummaryCheck.isSelected(),
+            includeIncidentsCheck.isSelected(),
+            logsLimit,
+            specs
+        );
+    }
+        
+    @FXML
+    private void onSavePdfClick()
+    {
+        try
+        {
+            ReportConfig config = buildConfig();
+            // TODO: подключить FileChooser и ReportGenerator.generatePdf(config, targetFile)
+            System.out.println("Конфигурация PDF готова: графиков = " + config.charts().size());
+        }
+        catch (Exception e)
+        {
+            Viewer.showErrorAlert("Ошибка параметров отчёта", e.getMessage());
+        }
+    }
+        
+    @FXML
+    private void onSendEmailClick()
+    {
+        try
+        {
+            String email = recipientEmailField.getText().trim();
+            if (email.isEmpty() || !email.contains("@"))
+            {
+                throw new IllegalArgumentException("Введите корректный Email получателя.");
+            }
+
+            ReportConfig config = buildConfig();
+            // TODO: сгенерировать временный PDF и передать в EmailService друга
+            System.out.println("Отправка отчёта на " + email + ", графиков = " + config.charts().size());
+        }
+        catch (Exception e)
+        {
+            Viewer.showErrorAlert("Ошибка отправки", e.getMessage());
+        }
+    }
+        
+    @FXML
+    private void onCancelClick()
+    {
+        Stage stage = (Stage) serverNameBadge.getScene().getWindow();
+        stage.close();
+    }
+}
