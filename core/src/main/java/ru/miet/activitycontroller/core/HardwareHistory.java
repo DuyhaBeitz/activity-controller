@@ -82,6 +82,20 @@ public class HardwareHistory {
         return GetBetween(id, now.minus(period), now.plusNanos(1)); // +1ns so "now" itself is included
     }
 
+    /**
+     * Entries in [from, to) where the agent did not answer (success == false), oldest first.
+     * CPU/memory values are not judged: there are no thresholds for them in the settings.
+     */
+    public static List<HistoryEntry> GetIncidentsBetween(int id, LocalDateTime from, LocalDateTime to) throws IOException {
+        List<HistoryEntry> result = new ArrayList<>();
+        for (HistoryEntry entry : GetBetween(id, from, to)) {
+            if (!entry.hardware().success()) {
+                result.add(entry);
+            }
+        }
+        return result;
+    }
+
     /** Most recent entry (successful or not), or null if there is no history. */
     public static HistoryEntry GetLatest(int id) throws IOException {
         List<HistoryEntry> last = GetLastN(id, 1);

@@ -81,6 +81,22 @@ public class PingHistory {
         return GetBetween(id, now.minus(period), now.plusNanos(1)); // +1ns so "now" itself is included
     }
 
+    /**
+     * Entries in [from, to) where the service was not fully healthy: the check failed
+     * (ping.error() != null) or it succeeded but was slower than the warning threshold.
+     * These are exactly the entries whose status would be ERROR or WARNING.
+     * Oldest first. To tell the kinds apart: ping.error() is null for a slow-but-working one.
+     */
+    public static List<HistoryEntry> GetIncidentsBetween(int id, LocalDateTime from, LocalDateTime to) throws IOException {
+        List<HistoryEntry> result = new ArrayList<>();
+        for (HistoryEntry entry : GetBetween(id, from, to)) {
+            if (ServerStatus.DetermineServerStatus(entry.ping()) != ServerStatus.OK) {
+                result.add(entry);
+            }
+        }
+        return result;
+    }
+
     public static Double AverageResponseTime(int id, int count) throws IOException {
         List<HistoryEntry> latest = GetLastN(id, count);
 
