@@ -27,8 +27,12 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.lowagie.text.Document;
+import javafx.embed.swing.SwingFXUtils;
+
 public class ReportBuilderController
 {
+    // FXML поля
     @FXML private Label serverNameBadge;
     @FXML private DatePicker fromDatePicker;
     @FXML private TextField fromTimeField;
@@ -53,16 +57,17 @@ public class ReportBuilderController
     @FXML private Button sendEmailBtn;
     @FXML private Button savePdfBtn;
 
-    private static final int MAX_CHARTS = 4;
+    // Константы
+    private static final int MAX_CHARTS = 8;
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm");
+    private final List<ChartSlotRow> chartSlots = new ArrayList<>();
 
+    // Остальные поля
     private ServerResult server;
     private Database database;
     private boolean hasHardwareTag = false;
     private ToggleGroup presetToggleGroup;
     private boolean isApplyingPreset = false;
-
-    private final List<ChartSlotRow> chartSlots = new ArrayList<>();
 
     // Внутренняя модель одного настроенного графика в конструкторе
     private static class ChartSlotRow
@@ -97,6 +102,7 @@ public class ReportBuilderController
             List<ChartSpec> charts
     ) {}
 
+    // ЗАВИСИМОСТИ И ИНИЦИАЛИЗАЦИЯ
     public void setDependencies(ServerResult server, Database database)
     {
         this.server = server;
@@ -157,11 +163,11 @@ public class ReportBuilderController
         updateChartsHeader();
     }
 
-    // --- Пресеты периода ---
+    // Пресеты периода
     @FXML private void onPreset10mClick() { applyPresetMinutes(10, preset10mBtn); }
-    @FXML private void onPreset1hClick()  { applyPresetMinutes(60, preset1hBtn); }
+    @FXML private void onPreset1hClick() { applyPresetMinutes(60, preset1hBtn); }
     @FXML private void onPreset24hClick() { applyPresetMinutes(60 * 24, preset24hBtn); }
-    @FXML private void onPreset7dClick()  { applyPresetMinutes(60 * 24 * 7, preset7dBtn); }
+    @FXML private void onPreset7dClick() { applyPresetMinutes(60 * 24 * 7, preset7dBtn); }
 
     private void applyPresetMinutes(int minutes, ToggleButton activeBtn)
     {
@@ -188,7 +194,7 @@ public class ReportBuilderController
         }
     }
 
-    // Управление слотами графиков (0-4)
+    // УПРАВЛЕНИЕ СЛОТАМИ ГРАФИКОВ
     @FXML
     private void onAddChartSlotClick()
     {
@@ -247,6 +253,7 @@ public class ReportBuilderController
         card.getChildren().addAll(topRow, controlsRow, noteField);
 
         ChartSlotRow slot = new ChartSlotRow(card, indexLabel, metricCombo, yScaleCombo, noteField);
+
         removeBtn.setOnAction(e -> {
             chartSlots.remove(slot);
             chartsSlotsContainer.getChildren().remove(card);
@@ -301,7 +308,7 @@ public class ReportBuilderController
         }
     }
 
-    // Сборка конфигурации и валидация
+    // СБОРКА КОНФИГУРАЦИИ И ВАЛИДАЦИЯ
     private ReportConfig buildConfig()
     {
         LocalDate fromDate = fromDatePicker.getValue();
@@ -356,9 +363,9 @@ public class ReportBuilderController
             try
             {
                 logsLimit = Integer.parseInt(recentLogsLimitField.getText().trim());
-                if (logsLimit < 1 || logsLimit > 500)
+                if (logsLimit < 1 || logsLimit > 300)
                 {
-                    throw new IllegalArgumentException("Количество записей в журнале должно быть от 1 до 500.");
+                    throw new IllegalArgumentException("Количество записей в журнале должно быть от 1 до 300.");
                 }
             }
             catch (NumberFormatException e)
@@ -378,6 +385,7 @@ public class ReportBuilderController
         );
     }
         
+    // СОХРАНЕНИЕ ИЛИ ВЫХОД
     @FXML
     private void onSavePdfClick()
     {
