@@ -28,4 +28,18 @@ public record TcpPingResult(
     public String target() {
         return "tcp://" + host + ":" + remotePort;
     }
+
+    @Override
+    public String toString() {
+        return String.format(
+                "host: %s%n" +
+                        "remoteIp: %s%n" +
+                        "remotePort: %d%n" +
+                        "dnsTime: %.6f%n" +
+                        "connectTime: %.6f%n" +
+                        "totalTime: %.6f%n" +
+                        "error: %s",
+                host, remoteIp, remotePort, dnsTime, connectTime, totalTime(), error
+        );
+    }
 }
