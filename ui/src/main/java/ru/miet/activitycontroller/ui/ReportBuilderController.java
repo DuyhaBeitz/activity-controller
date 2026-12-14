@@ -15,10 +15,13 @@ import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 import ru.miet.activitycontroller.core.Database;
 import ru.miet.activitycontroller.core.Database.ServerResult;
+import ru.miet.activitycontroller.core.HardwareHistory;
+import ru.miet.activitycontroller.core.PingHistory;
 import ru.miet.activitycontroller.core.SystemTag;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
 
+import java.io.File;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -392,8 +395,90 @@ public class ReportBuilderController
         try
         {
             ReportConfig config = buildConfig();
-            // TODO: подключить FileChooser и ReportGenerator.generatePdf(config, targetFile)
-            System.out.println("Конфигурация PDF готова: графиков = " + config.charts().size());
+
+            javafx.stage.FileChooser fileChooser = new javafx.stage.FileChooser();
+            fileChooser.setTitle("Сохранить отчёт в PDF");
+            String safeName = config.server().name().replaceAll("[^a-zA-Zа-яА-Я0-9_\\-]", "_");
+            String dateTag = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm"));
+            fileChooser.setInitialFileName("Report_" + safeName + "_" + dateTag + ".pdf");
+            fileChooser.getExtensionFilters().add(
+                    new javafx.stage.FileChooser.ExtensionFilter("PDF документы (*.pdf)", "*.pdf")
+            );
+
+            Stage stage = (Stage) serverNameBadge.getScene().getWindow();
+            File targetFile = fileChooser.showSaveDialog(stage);
+            if (targetFile == null) return;
+
+            savePdfBtn.setDisable(true);
+            savePdfBtn.setText("Формирование...");
+
+            int serverId = config.server().id();
+            boolean needHardware = config.charts().stream().anyMatch(c -> c.metric().isHardware());
+
+            // 1. В фоне читаем данные из файлов истории
+            javafx.concurrent.Task<Void> loadTask = new javafx.concurrent.Task<>()
+            {
+                List<PingHistory.HistoryEntry> pings;
+                List<PingHistory.HistoryEntry> incidents;
+                List<HardwareHistory.HistoryEntry> hwEntries = List.of();
+
+                @Override
+                protected Void call() throws Exception
+                {
+                    pings = PingHistory.GetBetween(serverId, config.from(), config.to());
+                    incidents = config.includeIncidents()
+                            ? PingHistory.GetIncidentsBetween(serverId, config.from(), config.to())
+                            : List.of();
+                    if (needHardware)
+                    {
+                        hwEntries = HardwareHistory.GetBetween(serverId, config.from(), config.to());
+                    }
+
+                    // 2. Снимки графиков делаем в FX-потоке, затем пишем PDF
+                    java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+                    final Exception[] fxError = new Exception[1];
+
+                    javafx.application.Platform.runLater(() -> {
+                        try
+                        {
+                            var images = ReportGenerator.renderChartImages(config, pings, hwEntries);
+                            ReportGenerator.writePdfFile(targetFile, config, database, pings, incidents, images);
+                        }
+                        catch (Exception ex)
+                        {
+                            fxError[0] = ex;
+                        }
+                        finally
+                        {
+                            latch.countDown();
+                        }
+                    });
+
+                    latch.await();
+                    if (fxError[0] != null) throw fxError[0];
+                    return null;
+                }
+            };
+
+            loadTask.setOnSucceeded(e -> {
+                savePdfBtn.setDisable(false);
+                savePdfBtn.setText("Сохранить PDF...");
+
+                javafx.scene.control.Alert info = new javafx.scene.control.Alert(javafx.scene.control.Alert.AlertType.INFORMATION);
+                info.setTitle("Отчёт готов");
+                info.setHeaderText(null);
+                info.setContentText("PDF-отчёт успешно сохранён:\n" + targetFile.getAbsolutePath());
+                info.showAndWait();
+            });
+
+            loadTask.setOnFailed(e -> {
+                savePdfBtn.setDisable(false);
+                savePdfBtn.setText("Сохранить PDF...");
+                Viewer.showErrorAlert("Ошибка формирования PDF", loadTask.getException().getMessage());
+                loadTask.getException().printStackTrace();
+            });
+
+            new Thread(loadTask).start();
         }
         catch (Exception e)
         {
