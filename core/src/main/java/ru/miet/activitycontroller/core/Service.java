@@ -29,7 +29,7 @@ public class Service {
         List<CompletableFuture<Void>> futures = new ArrayList<>();
 
         for (Database.ServerResult server : servers) {
-            futures.add(pingTask(database, server));
+            futures.add(pingTask(database, server, database.hasTag(server.id(), SystemTag.FAILURE_REPORT)));
 
             // Tag is checked on the calling thread so the SQLite connection
             // is not read from several threads at once.
@@ -43,19 +43,21 @@ public class Service {
         );
     }
 
-    private static CompletableFuture<Void> pingTask(Database database, Database.ServerResult server) {
+    private static CompletableFuture<Void> pingTask(Database database, Database.ServerResult server, boolean report_failure) {
         return CompletableFuture
                 .supplyAsync(() -> Pinger.runPing(server.address()), PING_EXECUTOR)
                 .thenAcceptAsync(ping -> {
                     ServerStatus newStatus = ServerStatus.DetermineServerStatus(ping);
-                    if (ping.succeeded()) {
-                        REPORTED_DOWN.remove(server.id());
-                    } else if (REPORTED_DOWN.add(server.id())) {
-                        var client = new EmailClient(EmailClient.EmailConfig.fromSettings());
-                        var result = client.sendReport(AppSettings.getEmailRecipients(), "Server report", ping.toString());
-                        if (!result.success()) {
-                            System.out.println(result.error());
-                            REPORTED_DOWN.remove(server.id()); // try again next time
+                    if (report_failure) {
+                        if (ping.succeeded()) {
+                            REPORTED_DOWN.remove(server.id());
+                        } else if (REPORTED_DOWN.add(server.id())) {
+                            var client = new EmailClient(EmailClient.EmailConfig.fromSettings());
+                            var result = client.sendReport(AppSettings.getEmailRecipients(), "Server report", ping.toString());
+                            if (!result.success()) {
+                                System.out.println(result.error());
+                                REPORTED_DOWN.remove(server.id()); // try again next time
+                            }
                         }
                     }
                     try {
