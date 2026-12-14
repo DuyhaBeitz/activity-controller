@@ -7,7 +7,8 @@ package ru.miet.activitycontroller.core;
  */
 public enum SystemTag {
     SHOW_ON_MAP("show_on_map", "Shown on map"),
-    HARDWARE_ANALYTICS("hardware_analytics", "Hardware analytics");
+    HARDWARE_ANALYTICS("hardware_analytics", "Hardware analytics"),
+    FAILURE_REPORT("failure_report", "Failure report");
 
     private final String key;
     private final String displayName;
