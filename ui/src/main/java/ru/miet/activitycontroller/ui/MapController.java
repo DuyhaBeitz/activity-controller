@@ -802,7 +802,7 @@ public class MapController
             // Если закрыли окно на крестик без нажатия "Сохранить" — откатываем тему
             modalStage.setOnCloseRequest(e -> controller.restoreIfCancelled());
 
-            Scene scene = new Scene(root, LayoutScale.scaled(480.0), LayoutScale.scaled(640.0));
+            Scene scene = new Scene(root, LayoutScale.scaled(580.0), LayoutScale.scaled(720.0));
             ThemeManager.applyToScene(scene);
             modalStage.setScene(scene);
             int oldInterval = AppSettings.getPollingIntervalSec();

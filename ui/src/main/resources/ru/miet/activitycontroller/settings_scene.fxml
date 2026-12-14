@@ -11,6 +11,7 @@
 <?import javafx.scene.layout.VBox?>
 <?import javafx.scene.layout.FlowPane?>
 <?import javafx.scene.control.ComboBox?>
+<?import javafx.scene.control.PasswordField?>
 
 <ScrollPane fitToWidth="true"
             fitToHeight="true"
@@ -87,6 +88,48 @@
                                 minWidth="-Infinity" />
                     </children>
                 </HBox>
+
+                <!-- НАСТРОЙКА ПОЧТЫ (SMTP И ПОЛУЧАТЕЛИ) -->
+                <VBox spacing="8.0" styleClass="chart-container" maxWidth="1.7976931348623157E308">
+                    <children>
+                        <Label text="Почта для уведомлений и отчётов (SMTP):" wrapText="true" styleClass="label-bold" />
+
+                        <HBox spacing="8.0" alignment="CENTER_LEFT">
+                            <TextField fx:id="emailHostField"
+                                    promptText="SMTP хост (smtp.yandex.ru)"
+                                    styleClass="styled-input"
+                                    HBox.hgrow="ALWAYS" />
+                            <TextField fx:id="emailPortField"
+                                    promptText="Порт"
+                                    styleClass="styled-input"
+                                    minWidth="-Infinity" />
+                            <ComboBox fx:id="emailSecurityCombo"
+                                    styleClass="styled-combo"
+                                    minWidth="-Infinity" />
+                        </HBox>
+
+                        <HBox spacing="8.0" alignment="CENTER_LEFT">
+                            <TextField fx:id="emailUsernameField"
+                                    promptText="Логин (user@yandex.ru)"
+                                    styleClass="styled-input"
+                                    HBox.hgrow="ALWAYS" />
+                            <PasswordField fx:id="emailPasswordField"
+                                        promptText="Пароль / Пароль приложения"
+                                        styleClass="styled-input"
+                                        HBox.hgrow="ALWAYS" />
+                        </HBox>
+
+                        <TextField fx:id="emailFromField"
+                                promptText="Адрес отправителя (From, обычно совпадает с логином)"
+                                styleClass="styled-input"
+                                maxWidth="1.7976931348623157E308" />
+
+                        <TextField fx:id="emailRecipientsField"
+                                promptText="Получатели через запятую (admin@mail.ru, boss@mail.ru)"
+                                styleClass="styled-input"
+                                maxWidth="1.7976931348623157E308" />
+                    </children>
+                </VBox>
 
                 <!-- Менеджер пользовательских тегов -->
                 <VBox spacing="8.0" maxWidth="1.7976931348623157E308">

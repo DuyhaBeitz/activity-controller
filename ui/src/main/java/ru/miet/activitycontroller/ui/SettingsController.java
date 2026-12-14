@@ -14,6 +14,9 @@ import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
+import javafx.scene.control.PasswordField;
+import ru.miet.activitycontroller.core.EmailClient;
+import java.util.Arrays;
 import ru.miet.activitycontroller.core.AppSettings;
 import ru.miet.activitycontroller.core.ChartRange;
 import ru.miet.activitycontroller.core.Database;
@@ -30,6 +33,14 @@ public class SettingsController
     @FXML private FlowPane rangesFlowPane;
     @FXML private ComboBox<String> pollingIntervalCombo;
     @FXML private VBox userTagsContainer;
+
+    @FXML private TextField emailHostField;
+    @FXML private TextField emailPortField;
+    @FXML private ComboBox<EmailClient.Security> emailSecurityCombo;
+    @FXML private TextField emailUsernameField;
+    @FXML private PasswordField emailPasswordField;
+    @FXML private TextField emailFromField;
+    @FXML private TextField emailRecipientsField;
 
     // Флаг темной темы
     private boolean initialDarkTheme;
@@ -58,6 +69,7 @@ public class SettingsController
         initRangeSelector();
         warningThresholdField.setText(String.valueOf(AppSettings.getWarningThresholdSec()));
         initPollingIntervalSelector();
+        initEmailSettings();
     }
 
     // ОБРАБОТЧИКИ
@@ -111,6 +123,45 @@ public class SettingsController
                 int intervalSec = Integer.parseInt(selectedInterval.replaceAll("[^0-9]", ""));
                 AppSettings.setPollingIntervalSec(intervalSec);
             }
+
+            // Сохраняем настройки SMTP и получателей
+            int port = 587;
+            String rawPort = emailPortField.getText().trim();
+            if (!rawPort.isEmpty())
+            {
+                try
+                {
+                    port = Integer.parseInt(rawPort);
+                }
+                catch (NumberFormatException e)
+                {
+                    throw new IllegalArgumentException("Порт SMTP должен быть целым числом (например, 587 или 465).");
+                }
+            }
+
+            AppSettings.setEmailHost(emailHostField.getText());
+            AppSettings.setEmailPort(port);
+            if (emailSecurityCombo.getValue() != null)
+            {
+                AppSettings.setEmailSecurity(emailSecurityCombo.getValue());
+            }
+            AppSettings.setEmailUsername(emailUsernameField.getText());
+            AppSettings.setEmailPassword(emailPasswordField.getText());
+
+            // Если поле From оставили пустым, но вписали логин с @ — подставим логин автоматически
+            String fromAddr = emailFromField.getText().trim();
+            String userAddr = emailUsernameField.getText().trim();
+            if (fromAddr.isEmpty() && userAddr.contains("@"))
+            {
+                fromAddr = userAddr;
+            }
+            AppSettings.setEmailFrom(fromAddr);
+
+            List<String> recipients = Arrays.stream(emailRecipientsField.getText().split("[,;]"))
+                    .map(String::strip)
+                    .filter(s -> !s.isEmpty())
+                    .toList();
+            AppSettings.setEmailRecipients(recipients);
 
             closeWindow();
         }
@@ -336,5 +387,22 @@ public class SettingsController
         {
             System.err.println("Ошибка загрузки пользовательских тегов: " + e.getMessage());
         }
+    }
+
+    private void initEmailSettings()
+    {
+        double portWidth = LayoutScale.scaled(80.0);
+        emailPortField.setMinWidth(portWidth);
+        emailPortField.setPrefWidth(portWidth);
+
+        emailSecurityCombo.getItems().setAll(EmailClient.Security.values());
+        emailSecurityCombo.setValue(AppSettings.getEmailSecurity());
+
+        emailHostField.setText(AppSettings.getEmailHost());
+        emailPortField.setText(String.valueOf(AppSettings.getEmailPort()));
+        emailUsernameField.setText(AppSettings.getEmailUsername());
+        emailPasswordField.setText(AppSettings.getEmailPassword());
+        emailFromField.setText(AppSettings.getEmailFrom());
+        emailRecipientsField.setText(String.join(", ", AppSettings.getEmailRecipients()));
     }
 }

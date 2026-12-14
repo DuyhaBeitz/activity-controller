@@ -20,6 +20,10 @@ import ru.miet.activitycontroller.core.PingHistory;
 import ru.miet.activitycontroller.core.SystemTag;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
+import ru.miet.activitycontroller.core.AppSettings;
+import ru.miet.activitycontroller.core.EmailClient;
+import ru.miet.activitycontroller.core.PingHistory;
+import ru.miet.activitycontroller.core.HardwareHistory;
 
 import java.io.File;
 import java.time.LocalDate;
@@ -162,6 +166,12 @@ public class ReportBuilderController
         toDatePicker.valueProperty().addListener((obs, o, n) -> clearPresetSelection.run());
         fromTimeField.textProperty().addListener((obs, o, n) -> clearPresetSelection.run());
         toTimeField.textProperty().addListener((obs, o, n) -> clearPresetSelection.run());
+
+        List<String> defaultRecipients = AppSettings.getEmailRecipients();
+        if (defaultRecipients != null && !defaultRecipients.isEmpty())
+        {
+            recipientEmailField.setText(String.join(", ", defaultRecipients));
+        }
 
         updateChartsHeader();
     }
@@ -491,15 +501,114 @@ public class ReportBuilderController
     {
         try
         {
-            String email = recipientEmailField.getText().trim();
-            if (email.isEmpty() || !email.contains("@"))
+            var emailCfg = EmailClient.EmailConfig.fromSettings();
+            if (!emailCfg.isComplete())
             {
-                throw new IllegalArgumentException("Введите корректный Email получателя.");
+                throw new IllegalArgumentException("Сначала заполните настройки SMTP-сервера (хост, порт, логин, пароль) в окне «Настройки».");
+            }
+
+            List<String> recipients = java.util.Arrays.stream(recipientEmailField.getText().split("[,;]"))
+                    .map(String::strip)
+                    .filter(s -> !s.isEmpty())
+                    .toList();
+
+            if (recipients.isEmpty() || recipients.stream().anyMatch(r -> !r.contains("@")))
+            {
+                throw new IllegalArgumentException("Введите корректный Email получателя (или несколько через запятую).");
             }
 
             ReportConfig config = buildConfig();
-            // TODO: сгенерировать временный PDF и передать в EmailService друга
-            System.out.println("Отправка отчёта на " + email + ", графиков = " + config.charts().size());
+
+            sendEmailBtn.setDisable(true);
+            sendEmailBtn.setText("Отправка...");
+
+            int serverId = config.server().id();
+            boolean needHardware = config.charts().stream().anyMatch(c -> c.metric().isHardware());
+
+            javafx.concurrent.Task<Void> sendTask = new javafx.concurrent.Task<>()
+            {
+                @Override
+                protected Void call() throws Exception
+                {
+                    List<PingHistory.HistoryEntry> pings = PingHistory.GetBetween(serverId, config.from(), config.to());
+                    List<PingHistory.HistoryEntry> incidents = config.includeIncidents()
+                            ? PingHistory.GetIncidentsBetween(serverId, config.from(), config.to())
+                            : List.of();
+                    List<HardwareHistory.HistoryEntry> hwEntries = needHardware
+                            ? HardwareHistory.GetBetween(serverId, config.from(), config.to())
+                            : List.of();
+
+                    String safeName = config.server().name().replaceAll("[^a-zA-Zа-яА-Я0-9_\\-]", "_");
+                    java.nio.file.Path tempPdf = java.nio.file.Files.createTempFile("Report_" + safeName + "_", ".pdf");
+
+                    try
+                    {
+                        java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+                        final Exception[] fxError = new Exception[1];
+
+                        javafx.application.Platform.runLater(() -> {
+                            try
+                            {
+                                var images = ReportGenerator.renderChartImages(config, pings, hwEntries);
+                                ReportGenerator.writePdfFile(tempPdf.toFile(), config, database, pings, incidents, images);
+                            }
+                            catch (Exception ex)
+                            {
+                                fxError[0] = ex;
+                            }
+                            finally
+                            {
+                                latch.countDown();
+                            }
+                        });
+
+                        latch.await();
+                        if (fxError[0] != null) throw fxError[0];
+
+                        // Отправляем письмо с прикреплённым PDF через EmailClient
+                        EmailClient client = new EmailClient(emailCfg);
+                        String subject = "Отчёт о работе сервиса: " + config.server().name();
+                        String body = String.format(
+                                "Подробный отчёт о работоспособности сервиса «%s» (%s) за период с %s по %s находится во вложении.",
+                                config.server().name(),
+                                config.server().address(),
+                                config.from().format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")),
+                                config.to().format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))
+                        );
+
+                        EmailClient.SendResult res = client.send(recipients, subject, body, tempPdf);
+                        if (!res.success())
+                        {
+                            throw new RuntimeException(res.error());
+                        }
+                    }
+                    finally
+                    {
+                        java.nio.file.Files.deleteIfExists(tempPdf);
+                    }
+                    return null;
+                }
+            };
+
+            sendTask.setOnSucceeded(e -> {
+                sendEmailBtn.setDisable(false);
+                sendEmailBtn.setText("Отправить на почту");
+
+                javafx.scene.control.Alert info = new javafx.scene.control.Alert(javafx.scene.control.Alert.AlertType.INFORMATION);
+                info.setTitle("Отчёт отправлен");
+                info.setHeaderText(null);
+                info.setContentText("PDF-отчёт успешно отправлен на адрес:\n" + String.join(", ", recipients));
+                info.showAndWait();
+            });
+
+            sendTask.setOnFailed(e -> {
+                sendEmailBtn.setDisable(false);
+                sendEmailBtn.setText("Отправить на почту");
+                Viewer.showErrorAlert("Ошибка отправки письма", sendTask.getException().getMessage());
+                sendTask.getException().printStackTrace();
+            });
+
+            new Thread(sendTask).start();
         }
         catch (Exception e)
         {
