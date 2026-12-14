@@ -518,12 +518,22 @@ public class ReportGenerator
     // --- Вспомогательные методы для таблиц и шрифтов PDF ---
     private static BaseFont loadCyrillicBaseFont() throws Exception
     {
+        String resourcePath = "/ru/miet/activitycontroller/fonts/DejaVuSans.ttf";
+        try (var is = ReportGenerator.class.getResourceAsStream(resourcePath))
+        {
+            if (is != null)
+            {
+                byte[] fontBytes = is.readAllBytes();
+                return BaseFont.createFont("DejaVuSans.ttf", BaseFont.IDENTITY_H, BaseFont.EMBEDDED, true, fontBytes, null);
+            }
+        }
+
+        // Запасной поиск в системе, если файл в resources не найден
         String[] candidatePaths = {
-        "C:\\Windows\\Fonts\\arial.ttf",
-        "C:\\Windows\\Fonts\\segoeui.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-        "/System/Library/Fonts/Supplemental/Arial.ttf"
+                "C:\\Windows\\Fonts\\arial.ttf",
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                "/usr/share/fonts/TTF/DejaVuSans.ttf",
+                "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf"
         };
 
         for (String path : candidatePaths)
