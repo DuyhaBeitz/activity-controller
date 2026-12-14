@@ -943,12 +943,15 @@ public class AllServersController
         if (isAddressRevealed)
         {
             detailsAddress.setText("Адрес: " + server.address());
-            toggleAddressVisibilityBtn.setText("🙈");
+            if (!toggleAddressVisibilityBtn.getStyleClass().contains("eye-btn-active"))
+            {
+                toggleAddressVisibilityBtn.getStyleClass().add("eye-btn-active");
+            }
         }
         else
         {
             detailsAddress.setText("Адрес: ••••••••");
-            toggleAddressVisibilityBtn.setText("👁");
+            toggleAddressVisibilityBtn.getStyleClass().remove("eye-btn-active");
         }
     }
 

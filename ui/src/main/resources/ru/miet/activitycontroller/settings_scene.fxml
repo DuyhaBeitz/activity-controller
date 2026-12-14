@@ -113,10 +113,25 @@
                                     promptText="Логин (user@yandex.ru)"
                                     styleClass="styled-input"
                                     HBox.hgrow="ALWAYS" />
-                            <PasswordField fx:id="emailPasswordField"
+
+                            <!-- Поле пароля в двух режимах (скрытый / открытый) + глазик -->
+                            <HBox spacing="4.0" alignment="CENTER_LEFT" HBox.hgrow="ALWAYS">
+                                <PasswordField fx:id="emailPasswordField"
+                                            promptText="Пароль / Пароль приложения"
+                                            styleClass="styled-input"
+                                            HBox.hgrow="ALWAYS" />
+                                <TextField fx:id="emailPasswordTextField"
                                         promptText="Пароль / Пароль приложения"
                                         styleClass="styled-input"
+                                        visible="false"
+                                        managed="false"
                                         HBox.hgrow="ALWAYS" />
+                                <Button fx:id="togglePasswordVisibilityBtn"
+                                        text="👁"
+                                        minWidth="-Infinity"
+                                        styleClass="filter-menu-btn, btn-small"
+                                        onAction="#onTogglePasswordVisibilityClick" />
+                            </HBox>
                         </HBox>
 
                         <TextField fx:id="emailFromField"

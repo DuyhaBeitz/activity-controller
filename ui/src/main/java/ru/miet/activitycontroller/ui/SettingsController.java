@@ -41,11 +41,14 @@ public class SettingsController
     @FXML private PasswordField emailPasswordField;
     @FXML private TextField emailFromField;
     @FXML private TextField emailRecipientsField;
+    @FXML private TextField emailPasswordTextField;
+    @FXML private Button togglePasswordVisibilityBtn;
 
     // Флаг темной темы
     private boolean initialDarkTheme;
     private Database database;
     private boolean tagsModified = false;
+    private boolean isPasswordRevealed = false;
 
     private final Map<ToggleButton, ChartRange> rangeButtons = new LinkedHashMap<>();
 
@@ -402,7 +405,32 @@ public class SettingsController
         emailPortField.setText(String.valueOf(AppSettings.getEmailPort()));
         emailUsernameField.setText(AppSettings.getEmailUsername());
         emailPasswordField.setText(AppSettings.getEmailPassword());
+        emailPasswordTextField.textProperty().bindBidirectional(emailPasswordField.textProperty());
         emailFromField.setText(AppSettings.getEmailFrom());
         emailRecipientsField.setText(String.join(", ", AppSettings.getEmailRecipients()));
+    }
+
+    @FXML
+    private void onTogglePasswordVisibilityClick()
+    {
+        isPasswordRevealed = !isPasswordRevealed;
+
+        emailPasswordTextField.setVisible(isPasswordRevealed);
+        emailPasswordTextField.setManaged(isPasswordRevealed);
+
+        emailPasswordField.setVisible(!isPasswordRevealed);
+        emailPasswordField.setManaged(!isPasswordRevealed);
+
+        if (isPasswordRevealed)
+        {
+            if (!togglePasswordVisibilityBtn.getStyleClass().contains("eye-btn-active"))
+            {
+                togglePasswordVisibilityBtn.getStyleClass().add("eye-btn-active");
+            }
+        }
+        else
+        {
+            togglePasswordVisibilityBtn.getStyleClass().remove("eye-btn-active");
+        }
     }
 }

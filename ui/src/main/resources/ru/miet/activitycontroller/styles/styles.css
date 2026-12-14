@@ -674,3 +674,20 @@
     -fx-background-radius: 6px;
     -fx-padding: 0.8em;
 }
+
+.eye-btn
+{
+    -fx-opacity: 0.65;
+}
+
+.eye-btn:hover 
+{
+    -fx-opacity: 0.9;
+}
+
+.eye-btn-active 
+{
+    -fx-background-color: -btn-secondary;
+    -fx-text-fill: -text-on-dark;
+    -fx-opacity: 1.0;
+}
