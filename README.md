@@ -1,6 +1,7 @@
 # Server Monitoring
 
 Приложение для мониторинга доступности серверов и сбора статистики их работы.
+![huh](https://github.com/DuyhaBeitz/activity-controller/blob/main/assets/Screenshot_2026-12-17_00-42-38.png)
 
 Проект разработан в рамках учебного задания № 1.2 «Контроллер активности» для НИУ МИЭТ по дисциплине "Основы Java".
 
@@ -71,7 +72,7 @@ tcp://ip:port
 ```text
 shown_on_map
 ```
-
+![huh](https://github.com/DuyhaBeitz/activity-controller/blob/main/assets/Screenshot_2026-12-17_01-02-44.png)
 Близко расположенные серверы автоматически объединяются в кластеры, что упрощает отображение большого количества объектов.
 
 ## Статистика аппаратных характеристик
